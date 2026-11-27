@@ -319,3 +319,417 @@ func TestHyperbolaQuintessence(t *testing.T) {
 		})
 	}
 }
+
+func TestToIndex(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		algebraic string
+		want      int
+		wantErr   bool
+	}{
+		{
+			"ToIndex_Success",
+			"a5",
+			39,
+			false,
+		},
+		{
+			"ToIndex_Boundary_Lower_Success",
+			"H1",
+			0,
+			false,
+		},
+		{
+			"ToIndex_Boundary_Upper_Success",
+			"a8",
+			63,
+			false,
+		},
+		{
+			"ToIndex_Failure",
+			"a9",
+			-1,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.ToIndex(tt.algebraic)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("ToIndex() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("ToIndex() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("ToIndex() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestToAlgebraic(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index   int
+		want    string
+		wantErr bool
+	}{
+		{
+			"ToAlgebraic_Success",
+			39,
+			"a5",
+			false,
+		},
+		{
+			"ToAlgebraic_Boundary_Lower_Success",
+			0,
+			"h1",
+			false,
+		},
+		{
+			"ToAlgebraic_Boundary_Upper_Success",
+			63,
+			"a8",
+			false,
+		},
+		{
+			"ToAlgebraic_Boundary_Lower_Failure",
+			-1,
+			"",
+			true,
+		},
+		{
+			"ToAlgebraic_Boundary_Upper_Failure",
+			64,
+			"",
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.ToAlgebraic(tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("ToAlgebraic() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("ToAlgebraic() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("ToAlgebraic() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsPieceAtIndex(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		bitboard uint64
+		index    int
+		want     bool
+		wantErr  bool
+	}{
+		{
+			"IsPieceAtIndex_Single_Piece_Success",
+			uint64(64),
+			6,
+			true,
+			false,
+		},
+		{
+			"IsPieceAtIndex_Multiple_Pieces_Success",
+			uint64(16 + 128 + 1024 + 4),
+			4,
+			true,
+			false,
+		},
+		{
+			"IsPieceAtIndex_Boundary_Lower_Success",
+			uint64(1),
+			0,
+			true,
+			false,
+		},
+		{
+			"IsPieceAtIndex_Boundary_Upper_Success",
+			uint64(1 << 63),
+			63,
+			true,
+			false,
+		},
+		{
+			"IsPieceAtIndex_Boundary_Lower_Failure",
+			uint64(1),
+			-1,
+			false,
+			true,
+		},
+		{
+			"IsPieceAtIndex_Boundary_Upper_Failure",
+			uint64(1 << 63),
+			64,
+			false,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.IsPieceAtIndex(tt.bitboard, tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("IsPieceAtIndex() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("IsPieceAtIndex() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("IsPieceAtIndex() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetRankIndex(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index   int
+		want    int
+		wantErr bool
+	}{
+		{
+			"TestGetRankIndex_Success",
+			37,
+			4,
+			false,
+		},
+		{
+			"TestGetRankIndex_Boundary_Lower_Success",
+			0,
+			0,
+			false,
+		},
+		{
+			"TestGetRankIndex_Boundary_Upper_Success",
+			63,
+			7,
+			false,
+		},
+		{
+			"TestGetRankIndex_Boundary_Lower_Failure",
+			-1,
+			-1,
+			true,
+		},
+		{
+			"TestGetRankIndex_Boundary_Upper_Failure",
+			64,
+			-1,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.GetRankIndex(tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("GetRankIndex() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("GetRankIndex() succeeded unexpectedly")
+			}
+
+			if got != tt.want {
+				t.Errorf("GetRankIndex() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetFileIndex(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index   int
+		want    int
+		wantErr bool
+	}{
+		{
+			"TestGetFileIndex_Success",
+			37,
+			2,
+			false,
+		},
+		{
+			"TestGetFileIndex_Boundary_Lower_Success",
+			0,
+			7,
+			false,
+		},
+		{
+			"TestGetFileIndex_Boundary_Upper_Success",
+			63,
+			0,
+			false,
+		},
+		{
+			"TestGetFileIndex_Boundary_Lower_Failure",
+			-1,
+			-1,
+			true,
+		},
+		{
+			"TestGetFileIndex_Boundary_Upper_Failure",
+			64,
+			-1,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.GetFileIndex(tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("GetFileIndex() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("GetFileIndex() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("GetFileIndex() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetDiagonalIndex(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index   int
+		want    int
+		wantErr bool
+	}{
+		{
+			"TestGetDiagonalIndex_Success",
+			37,
+			5,
+			false,
+		},
+		{
+			"TestGetDiagonalIndex_Boundary_Lower_Success",
+			0,
+			14,
+			false,
+		},
+		{
+			"TestGetDiagnonalIndex_Boundary_Upper_Success",
+			63,
+			0,
+			false,
+		},
+		{
+			"TestGetDiagonalIndex_Boundary_Lower_Failure",
+			-1,
+			-1,
+			true,
+		},
+		{
+			"TestGetDiagonalIndex_Boundary_Upper_Failure",
+			64,
+			-1,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.GetDiagonalIndex(tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("GetDiagonalIndex() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("GetDiagonalIndex() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("GetDiagonalIndex() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetAntiDiagonalIndex(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index   int
+		want    int
+		wantErr bool
+	}{
+		{
+			"TestGetAntiDiagonallIndex_Success",
+			37,
+			8,
+			false,
+		},
+		{
+			"TestGetAntiDiagonalIndex_Boundary_Lower_Success",
+			0,
+			7,
+			false,
+		},
+		{
+			"TestGetAntiDiagonalIndex_Boundary_Upper_Success",
+			63,
+			7,
+			false,
+		},
+		{
+			"TestGetAntiDiagonalIndex_Boundary_Lower_Failure",
+			-1,
+			-1,
+			true,
+		},
+		{
+			"TestGetAntiDiagonalIndex_Boundary_Upper_Failure",
+			64,
+			-1,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.GetAntiDiagonalIndex(tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("GetAntiDiagonalIndex() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("GetAntiDiagonalIndex() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("GetAntiDiagonalIndex() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

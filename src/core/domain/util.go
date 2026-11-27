@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"math/bits"
+	"strings"
 )
 
 // IsValidIndex check if a bitboard index is valid. A valid index in in range [0, 63]
@@ -54,4 +55,68 @@ func GetBitboardRepresentation(bitboard uint64) string {
 // a sliding piece (rook, bishop, queen).
 func HyperbolaQuintessence(o uint64, r uint64, mask uint64) uint64 {
 	return ((o&mask - 2*r) ^ bits.Reverse64(bits.Reverse64(o&mask)-2*bits.Reverse64(r))) & mask
+}
+
+// ToIndex convert an algebraic notation (e.g. A1, h3, g7, etc.) to a bitboard index.
+// This function is case-insensitive
+func ToIndex(algebraic string) (int, error) {
+	algebraic = strings.ToLower(algebraic)
+	index := (8 * int(algebraic[1]-'0')) - int(algebraic[0]-'a') - 1
+
+	if !IsValidIndex(index) {
+		return -1, fmt.Errorf("invalid algebraic notation: %s", algebraic)
+	}
+
+	return index, nil
+}
+
+// ToAlgebraic convert a bitboard index to algebraic notation (e.g. a1, h3, g7, etc.).
+// Note that the result is in lowercase
+func ToAlgebraic(index int) (string, error) {
+	if !IsValidIndex(index) {
+		return "", fmt.Errorf("invalid index: %d", index)
+	}
+	return fmt.Sprintf("%c%d", 'h'-rune(index%8), 1+index/8), nil
+}
+
+// IsPieceAtIndex check if given a bitboard, is a piece staying at a specific index
+func IsPieceAtIndex(bitboard uint64, index int) (bool, error) {
+	if !IsValidIndex(index) {
+		return false, fmt.Errorf("invalid index: %d", index)
+	}
+	return (bitboard >> uint64(index) & 0x1) == 0x1, nil
+}
+
+// GetRankIndex return a rank index (from 0 (= Rank 1) to 7 (= Rank 8)) using a bitboard index
+func GetRankIndex(index int) (int, error) {
+	if !IsValidIndex(index) {
+		return -1, fmt.Errorf("invalid index: %d", index)
+	}
+	return index / 8, nil
+}
+
+// GetFileIndex return a file index (from 1 (= File A) to 8 (= File H))
+func GetFileIndex(index int) (int, error) {
+	if !IsValidIndex(index) {
+		return -1, fmt.Errorf("invalid index: %d", index)
+	}
+	return 7 - index%8, nil
+}
+
+// GetDiagonalIndex return a diagonal index (from 0 to 14). Refer to docs.go
+// to see the diagonal mapping
+func GetDiagonalIndex(index int) (int, error) {
+	if !IsValidIndex(index) {
+		return -1, fmt.Errorf("invalid index: %d", index)
+	}
+	return 14 - (index/8 + index%8), nil
+}
+
+// GetAntiDiagonalIndex return an anti-diagonal index (from 0 to 14). Refer to docs.go
+// to see the anti-diagonal mapping
+func GetAntiDiagonalIndex(index int) (int, error) {
+	if !IsValidIndex(index) {
+		return -1, fmt.Errorf("invalid index: %d", index)
+	}
+	return 7 - (index/8 - index%8), nil
 }
