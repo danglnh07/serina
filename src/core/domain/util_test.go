@@ -733,3 +733,186 @@ func TestGetAntiDiagonalIndex(t *testing.T) {
 		})
 	}
 }
+
+func TestFlipBoardThroughHorizontalAxis(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		bitboard uint64
+		want     uint64
+	}{
+		// Flipping through the horizontal axis mirrors ranks: rank 1 <-> rank 8,
+		// rank 2 <-> rank 7, rank 3 <-> rank 6, rank 4 <-> rank 5.
+		// Files must stay unchanged.
+		{
+			"FlipBoard_Empty_Success",
+			0x0000000000000000, 0x0000000000000000,
+		},
+		{
+			"FlipBoard_SinglePiece_H1_Success",
+			0x0000000000000001, 0x0100000000000000,
+		},
+		{
+			"FlipBoard_SinglePiece_A1_Success",
+			0x0000000000000080, 0x8000000000000000,
+		},
+		{
+			"FlipBoard_SinglePiece_H8_Success",
+			0x0100000000000000, 0x0000000000000001,
+		},
+		{
+			"FlipBoard_SinglePiece_A8_Success",
+			0x8000000000000000, 0x0000000000000080,
+		},
+		{
+			"FlipBoard_SinglePiece_E4_Success",
+			0x0000000008000000, 0x0000000800000000,
+		},
+		{
+			"FlipBoard_SinglePiece_E5_Success",
+			0x0000000800000000, 0x0000000008000000,
+		},
+		{
+			"FlipBoard_SinglePiece_D1Queen_Success",
+			0x0000000000000010, 0x1000000000000000,
+		},
+		{
+			"FlipBoard_SinglePiece_B1Knight_Success",
+			0x0000000000000040, 0x4000000000000000,
+		},
+		{
+			"FlipBoard_Rank1_Success",
+			0x00000000000000FF, 0xFF00000000000000,
+		},
+		{
+			"FlipBoard_Rank2_Success",
+			0x000000000000FF00, 0x00FF000000000000,
+		},
+		{
+			"FlipBoard_Rank4_Success",
+			0x00000000FF000000, 0x000000FF00000000,
+		},
+		{
+			"FlipBoard_Rank5_Success",
+			0x000000FF00000000, 0x00000000FF000000,
+		},
+		{
+			"FlipBoard_Rank7_Success",
+			0x00FF000000000000, 0x000000000000FF00,
+		},
+		{
+			"FlipBoard_Rank8_Success",
+			0xFF00000000000000, 0x00000000000000FF,
+		},
+		{
+			"FlipBoard_WhiteStartingArmy_Success",
+			0x000000000000FFFF, 0xFFFF000000000000,
+		},
+		{
+			"FlipBoard_BlackStartingArmy_Success",
+			0xFFFF000000000000, 0x000000000000FFFF,
+		},
+		{
+			"FlipBoard_MixedPosition_Success",
+			0x0000000008001088, 0x8810000800000000,
+		},
+		{
+			"FlipBoard_FullBoard_Success",
+			0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := engine.FlipBoardThroughHorizontalAxis(tt.bitboard)
+			if got != tt.want {
+				t.Errorf("FlipBoardThroughHorizontalAxis() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFlipIndexThroughHorizontalAxis(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index   int
+		want    int
+		wantErr bool
+	}{
+		// The file part (index % 8) must be preserved while the rank part
+		// (index / 8) is mirrored: 0 <-> 7, 1 <-> 6, 2 <-> 5, 3 <-> 4.
+		{
+			"FlipIndex_Success",
+			37, 29, false,
+		},
+		{
+			"FlipIndex_Boundary_Lower_Success",
+			0, 56, false,
+		},
+		{
+			"FlipIndex_Boundary_Upper_Success",
+			63, 7, false,
+		},
+		{
+			"FlipIndex_Boundary_Lower_Failure",
+			-1, -1, true,
+		},
+		{
+			"FlipIndex_Boundary_Upper_Failure",
+			64, -1, true,
+		},
+		{
+			"FlipIndex_H1_Success",
+			0, 56, false,
+		},
+		{
+			"FlipIndex_A1_Success",
+			7, 63, false,
+		},
+		{
+			"FlipIndex_H2_Success",
+			8, 48, false,
+		},
+		{
+			"FlipIndex_E4_Success",
+			27, 35, false,
+		},
+		{
+			"FlipIndex_E5_Success",
+			35, 27, false,
+		},
+		{
+			"FlipIndex_A4_Success",
+			31, 39, false,
+		},
+		{
+			"FlipIndex_H5_Success",
+			32, 24, false,
+		},
+		{
+			"FlipIndex_A7_Success",
+			55, 15, false,
+		},
+		{
+			"FlipIndex_H8_Success",
+			56, 0, false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotErr := engine.FlipIndexThroughHorizontalAxis(tt.index)
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("FlipIndexThroughHorizontalAxis() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("FlipIndexThroughHorizontalAxis() succeeded unexpectedly")
+			}
+			if got != tt.want {
+				t.Errorf("FlipIndexThroughHorizontalAxis() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
