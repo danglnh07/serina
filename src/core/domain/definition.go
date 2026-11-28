@@ -83,6 +83,7 @@ const (
 	WhiteKing
 	BlackPawn
 	BlackRook
+	BlackKnight
 	BlackBishop
 	BlackQueen
 	BlackKing
