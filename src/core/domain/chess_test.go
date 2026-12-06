@@ -164,9 +164,8 @@ func TestChess_Flip(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for target function.
-		fen     string
-		want    engine.Chess
-		wantErr bool
+		fen  string
+		want engine.Chess
 	}{
 		{
 			"Flip_Success",
@@ -192,7 +191,6 @@ func TestChess_Flip(t *testing.T) {
 				Halfmove:          0,
 				Fullmove:          1,
 			},
-			false,
 		},
 	}
 	for _, tt := range tests {
@@ -201,16 +199,7 @@ func TestChess_Flip(t *testing.T) {
 			if err := chess.FEN(tt.fen); err != nil {
 				t.Fatalf("failed to construct chess: invalid FEN (error = %v)", err)
 			}
-			gotErr := chess.Flip()
-			if gotErr != nil {
-				if !tt.wantErr {
-					t.Errorf("Flip() failed: %v", gotErr)
-				}
-				return
-			}
-			if tt.wantErr {
-				t.Fatal("Flip() succeeded unexpectedly")
-			}
+			chess.Flip()
 
 			// Check if the construction is correct
 			for i := engine.WhitePawn; i <= engine.BlackKing; i++ {

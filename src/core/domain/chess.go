@@ -46,6 +46,9 @@ func (chess *Chess) FEN(fen string) (err error) {
 
 	// Split the fen string
 	data := strings.Split(fen, " ")
+	if len(data) < 4 {
+		return fmt.Errorf("failed to parse FEN: expected at least 4 fields (fen = %s)", fen)
+	}
 
 	// Setup bitboards
 	boardIndex := 63
@@ -54,7 +57,7 @@ func (chess *Chess) FEN(fen string) (err error) {
 		if '1' <= piece && piece <= '8' {
 			boardIndex -= int(piece - '0')
 		} else if piece != '/' {
-			p, ok := PieceMapping[piece]
+			p, ok := pieceMapping[piece]
 			if !ok {
 				return fmt.Errorf("failed to setup bitboard: invalid FEN (board = %s, piece = %c)", data[1], piece)
 			}
@@ -97,9 +100,12 @@ func (chess *Chess) FEN(fen string) (err error) {
 	if data[3] == "-" {
 		chess.EnPassantTarget = -1
 	} else {
-		chess.EnPassantTarget, err = ToIndex(data[3])
-		if err != nil {
-			return fmt.Errorf("failed to setup en passant target: %w", err)
+		if len(data[3]) != 2 {
+			return fmt.Errorf("failed to setup en passant target: invalid FEN (en passant = %s)", data[3])
+		}
+		chess.EnPassantTarget = toIndex(data[3])
+		if !isValidIndex(chess.EnPassantTarget) {
+			return fmt.Errorf("failed to setup en passant target: invalid FEN (en passant = %s)", data[3])
 		}
 	}
 
@@ -107,7 +113,7 @@ func (chess *Chess) FEN(fen string) (err error) {
 	chess.Halfmove = 0
 	chess.Fullmove = 1
 
-	if len(data) <= 4 {
+	if len(data) < 5 {
 		return nil
 	}
 
@@ -117,38 +123,35 @@ func (chess *Chess) FEN(fen string) (err error) {
 	}
 	chess.Halfmove = halfmove
 
+	if len(data) < 6 {
+		return nil
+	}
+
 	fullmove, err := strconv.Atoi(data[5])
 	if err != nil {
-		return fmt.Errorf("failed to setup fullmove: invalid FEN (halfmove = %s, error = %w)", data[5], err)
+		return fmt.Errorf("failed to setup fullmove: invalid FEN (fullmove = %s, error = %w)", data[5], err)
 	}
 	chess.Fullmove = fullmove
 
 	return nil
 }
 
-func (chess *Chess) Flip() error {
+func (chess *Chess) Flip() {
 	// Flip bitboards
 	for i := WhitePawn; i <= BlackKing; i++ {
-		chess.Boards[i] = FlipBoardThroughHorizontalAxis(chess.Boards[i])
+		chess.Boards[i] = flipBoardThroughHorizontalAxis(chess.Boards[i])
 	}
 
 	// Flip side to move.
-	switch chess.SideToMove {
-	case White:
+	if chess.SideToMove == White {
 		chess.SideToMove = Black
-	case Black:
+	} else {
 		chess.SideToMove = White
-	default:
-		return fmt.Errorf("unexpected value for side to move: %d", chess.SideToMove)
 	}
 
-	// Flip en passant targer
+	// Flip en passant target
 	if chess.EnPassantTarget != -1 {
-		var err error
-		chess.EnPassantTarget, err = FlipIndexThroughHorizontalAxis(chess.EnPassantTarget)
-		if err != nil {
-			return fmt.Errorf("failed to flip en passant target (index = %d, error = %w)", chess.EnPassantTarget, err)
-		}
+		chess.EnPassantTarget = flipIndexThroughHorizontalAxis(chess.EnPassantTarget)
 	}
 
 	// Flip casting privilege.
@@ -156,5 +159,4 @@ func (chess *Chess) Flip() error {
 	chess.CastlingPrivilege = ((chess.CastlingPrivilege >> 2) | (chess.CastlingPrivilege << 2)) & 15
 
 	// Halfmove and Fullmove shouldn't be affected
-	return nil
 }
