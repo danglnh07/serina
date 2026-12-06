@@ -121,3 +121,36 @@ func (chess *Chess) FEN(fen string) (err error) {
 
 	return nil
 }
+
+func (chess *Chess) Flip() error {
+	// Flip bitboards
+	for i := WhitePawn; i <= BlackKing; i++ {
+		chess.Boards[i] = FlipBoardThroughHorizontalAxis(chess.Boards[i])
+	}
+
+	// Flip side to move.
+	switch chess.SideToMove {
+	case White:
+		chess.SideToMove = Black
+	case Black:
+		chess.SideToMove = White
+	default:
+		return fmt.Errorf("unexpected value for side to move: %d", chess.SideToMove)
+	}
+
+	// Flip en passant targer
+	if chess.EnPassantTarget != -1 {
+		var err error
+		chess.EnPassantTarget, err = FlipIndexThroughHorizontalAxis(chess.EnPassantTarget)
+		if err != nil {
+			return fmt.Errorf("failed to flip en passant target (index = %d, error = %w)", chess.EnPassantTarget, err)
+		}
+	}
+
+	// Flip casting privilege.
+	// Add '15' mask to make sure the value is only 4 bits
+	chess.CastlingPrivilege = ((chess.CastlingPrivilege >> 2) | (chess.CastlingPrivilege << 2)) & 15
+
+	// Halfmove and Fullmove shouldn't be affected
+	return nil
+}

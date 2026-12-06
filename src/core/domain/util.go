@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// IsValidIndex check if a bitboard index is valid. A valid index in in range [0, 63]
+// IsValidIndex check if a bitboard index is valid. A valid index in range [0, 63]
 func IsValidIndex(index int) bool {
 	return index >= 0 && index <= 63
 }

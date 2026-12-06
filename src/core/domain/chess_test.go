@@ -159,3 +159,91 @@ func TestChess_FEN(t *testing.T) {
 		})
 	}
 }
+
+func TestChess_Flip(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		fen     string
+		want    engine.Chess
+		wantErr bool
+	}{
+		{
+			"Flip_Success",
+			"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+			engine.Chess{
+				Boards: [12]uint64{
+					engine.RankMasks[6],
+					engine.RankMasks[7] & (engine.FileMasks[0] | engine.FileMasks[7]),
+					engine.RankMasks[7] & (engine.FileMasks[1] | engine.FileMasks[6]),
+					engine.RankMasks[7] & (engine.FileMasks[2] | engine.FileMasks[5]),
+					engine.RankMasks[7] & engine.FileMasks[3],
+					engine.RankMasks[7] & engine.FileMasks[4],
+					engine.RankMasks[1],
+					engine.RankMasks[0] & (engine.FileMasks[0] | engine.FileMasks[7]),
+					engine.RankMasks[0] & (engine.FileMasks[1] | engine.FileMasks[6]),
+					engine.RankMasks[0] & (engine.FileMasks[2] | engine.FileMasks[5]),
+					engine.RankMasks[0] & engine.FileMasks[3],
+					engine.RankMasks[0] & engine.FileMasks[4],
+				},
+				SideToMove:        engine.Black,
+				CastlingPrivilege: engine.WhiteKingSide | engine.WhiteQueenSide | engine.BlackKingSide | engine.BlackQueenSide,
+				EnPassantTarget:   -1,
+				Halfmove:          0,
+				Fullmove:          1,
+			},
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			chess := engine.NewChess()
+			if err := chess.FEN(tt.fen); err != nil {
+				t.Fatalf("failed to construct chess: invalid FEN (error = %v)", err)
+			}
+			gotErr := chess.Flip()
+			if gotErr != nil {
+				if !tt.wantErr {
+					t.Errorf("Flip() failed: %v", gotErr)
+				}
+				return
+			}
+			if tt.wantErr {
+				t.Fatal("Flip() succeeded unexpectedly")
+			}
+
+			// Check if the construction is correct
+			for i := engine.WhitePawn; i <= engine.BlackKing; i++ {
+				if chess.Boards[i] != tt.want.Boards[i] {
+					t.Logf("Flip() bitboard mapping result: index: %d; expected: %d; got: %d", i, tt.want.Boards[i], chess.Boards[i])
+					t.Errorf("Flip() failed: bitboard mismatched")
+				}
+			}
+
+			if chess.SideToMove != tt.want.SideToMove {
+				t.Logf("Flip() side to move mapping result: expected: %d; got: %d", tt.want.SideToMove, chess.SideToMove)
+				t.Errorf("Flip() failed: side to move mismatched")
+			}
+
+			if chess.CastlingPrivilege != tt.want.CastlingPrivilege {
+				t.Logf("Flip() castling mapping result: expected: %d; got: %d", tt.want.CastlingPrivilege, chess.CastlingPrivilege)
+				t.Errorf("Flip() failed: castling mismatched")
+			}
+
+			if chess.EnPassantTarget != tt.want.EnPassantTarget {
+				t.Logf("Flip() enpassant mapping result: expected: %d; got: %d", tt.want.EnPassantTarget, chess.EnPassantTarget)
+				t.Errorf("Flip() failed: enpassant mismatched")
+			}
+
+			if chess.Halfmove != tt.want.Halfmove {
+				t.Logf("Flip() halfmove mapping result: expected: %d; got: %d", tt.want.Halfmove, chess.Halfmove)
+				t.Errorf("Flip() failed: halfmove mismatched")
+			}
+
+			if chess.Fullmove != tt.want.Fullmove {
+				t.Logf("Flip() fullmove mapping result: expected: %d; got: %d", tt.want.Fullmove, chess.Fullmove)
+				t.Errorf("Flip() failed: fullmove mismatched")
+			}
+		})
+	}
+}
