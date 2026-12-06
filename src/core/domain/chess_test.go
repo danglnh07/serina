@@ -85,7 +85,7 @@ func TestChess_FEN(t *testing.T) {
 		},
 		{
 			"FEN_Kiwipete_Success",
-			"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+			"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w - -",
 			engine.Chess{
 				Boards: [12]uint64{
 					uint64(0x1<<8 + 0x1<<9 + 0x1<<10 + 0x1<<13 + 0x1<<14 + 0x1<<15 + 0x1<<27 + 0x1<<36),
@@ -102,7 +102,7 @@ func TestChess_FEN(t *testing.T) {
 					engine.RankMasks[7] & engine.FileMasks[4],
 				},
 				SideToMove:        engine.White,
-				CastlingPrivilege: engine.WhiteKingSide | engine.WhiteQueenSide | engine.BlackKingSide | engine.BlackQueenSide,
+				CastlingPrivilege: 0,
 				EnPassantTarget:   -1,
 				Halfmove:          0,
 				Fullmove:          1,

@@ -74,18 +74,22 @@ func (chess *Chess) FEN(fen string) (err error) {
 	}
 
 	// Calculate castling privilege
-	for _, cs := range data[2] {
-		switch cs {
-		case 'K':
-			chess.CastlingPrivilege |= WhiteKingSide
-		case 'Q':
-			chess.CastlingPrivilege |= WhiteQueenSide
-		case 'k':
-			chess.CastlingPrivilege |= BlackKingSide
-		case 'q':
-			chess.CastlingPrivilege |= BlackQueenSide
-		default:
-			return fmt.Errorf("failed to setup casting: invalid FEN (casting = %s)", data[2])
+	if data[2] == "-" {
+		chess.CastlingPrivilege = 0
+	} else {
+		for _, cs := range data[2] {
+			switch cs {
+			case 'K':
+				chess.CastlingPrivilege |= WhiteKingSide
+			case 'Q':
+				chess.CastlingPrivilege |= WhiteQueenSide
+			case 'k':
+				chess.CastlingPrivilege |= BlackKingSide
+			case 'q':
+				chess.CastlingPrivilege |= BlackQueenSide
+			default:
+				return fmt.Errorf("failed to setup casting: invalid FEN (casting = %s)", data[2])
+			}
 		}
 	}
 
