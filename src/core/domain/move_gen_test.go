@@ -217,8 +217,7 @@ func TestChess_pawnEnPassantRules(t *testing.T) {
 			0,
 		},
 		{
-			// A Black en passant target is on rank 3 (E3), not rank 5.
-			"BlackTargetOnRank3_Defect",
+			"BlackTargetOnRank3_Success",
 			"4k3/8/8/8/8/4pP2/8/4K3 b - e3 0 1",
 			Black,
 			0x80000, // E3
