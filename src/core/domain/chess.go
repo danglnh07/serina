@@ -138,8 +138,8 @@ func (chess *Chess) FEN(fen string) (err error) {
 
 func (chess *Chess) Flip() {
 	// Flip bitboards
-	for i := WhitePawn; i <= BlackKing; i++ {
-		chess.Boards[i] = flipBoardThroughHorizontalAxis(chess.Boards[i])
+	for i := range 6 {
+		chess.Boards[i], chess.Boards[i+6] = flipBoardThroughHorizontalAxis(chess.Boards[i+6]), flipBoardThroughHorizontalAxis(chess.Boards[i])
 	}
 
 	// Flip side to move.
