@@ -197,7 +197,7 @@ func TestChess_Flip(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			chess := engine.NewChess()
 			if err := chess.FEN(tt.fen); err != nil {
-				t.Fatalf("failed to construct chess: invalid FEN (error = %v)", err)
+				t.Fatalf("Flip failed: failed to construct chess: invalid FEN (error = %v)", err)
 			}
 			chess.Flip()
 
