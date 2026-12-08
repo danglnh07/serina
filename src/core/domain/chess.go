@@ -136,6 +136,20 @@ func (chess *Chess) FEN(fen string) (err error) {
 	return nil
 }
 
+// Clone returns a deep copy of the current position.
+func (chess *Chess) Clone() *Chess {
+	clone := NewChess()
+
+	clone.Boards = chess.Boards
+	clone.SideToMove = chess.SideToMove
+	clone.EnPassantTarget = chess.EnPassantTarget
+	clone.CastlingPrivilege = chess.CastlingPrivilege
+	clone.Halfmove = chess.Halfmove
+	clone.Fullmove = chess.Fullmove
+
+	return clone
+}
+
 func (chess *Chess) Flip() {
 	// Flip bitboards
 	for i := range 6 {
@@ -159,4 +173,12 @@ func (chess *Chess) Flip() {
 	chess.CastlingPrivilege = ((chess.CastlingPrivilege >> 2) | (chess.CastlingPrivilege << 2)) & 15
 
 	// Halfmove and Fullmove shouldn't be affected
+}
+
+func (chess *Chess) IsChecked() bool {
+	if chess.SideToMove == White {
+		return chess.isWhiteKingChecked()
+	} else {
+		return chess.isBlackKingChecked()
+	}
 }
