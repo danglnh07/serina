@@ -88,3 +88,35 @@ const (
 	BlackQueen
 	BlackKing
 )
+
+var (
+	WhiteKingSideCastleEmptyMask   = (FileMasks[5] | FileMasks[6]) & RankMasks[0]                // F1, G1
+	WhiteQueenSideCastleEmptyMask  = (FileMasks[1] | FileMasks[2] | FileMasks[3]) & RankMasks[0] // B1, C1, D1
+	WhiteKingSideCastleDangerMask  = (FileMasks[4] | FileMasks[5] | FileMasks[6]) & RankMasks[0] // E1, F1, G1
+	WhiteQueenSideCastleDangerMask = (FileMasks[2] | FileMasks[3] | FileMasks[4]) & RankMasks[0] // C1, D1, E1
+)
+
+// pieceMapping map between a FEN notation of a chess piece with the constant piece value
+var pieceMapping = map[rune]int{
+	'P': WhitePawn,
+	'R': WhiteRook,
+	'N': WhiteKnight,
+	'B': WhiteBishop,
+	'Q': WhiteQueen,
+	'K': WhiteKing,
+	'p': BlackPawn,
+	'r': BlackRook,
+	'n': BlackKnight,
+	'b': BlackBishop,
+	'q': BlackQueen,
+	'k': BlackKing,
+}
+
+// csMapping maps a castling move to the rook and king squares involved, plus
+// the castling-privilege bitmask that survives the move.
+var csMapping = map[int][5]int{
+	WhiteKingSide:  {0, 2, 3, 1, 3},
+	WhiteQueenSide: {7, 4, 3, 5, 3},
+	BlackKingSide:  {56, 58, 59, 57, 12},
+	BlackQueenSide: {63, 60, 59, 61, 12},
+}
