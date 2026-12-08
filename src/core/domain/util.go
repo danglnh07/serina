@@ -88,22 +88,6 @@ func getAntiDiagonalIndex(index int) int {
 	return 7 - (index/8 - index%8)
 }
 
-// pieceMapping map between a FEN notation of a chess piece with the constant piece value
-var pieceMapping = map[rune]int{
-	'P': WhitePawn,
-	'R': WhiteRook,
-	'N': WhiteKnight,
-	'B': WhiteBishop,
-	'Q': WhiteQueen,
-	'K': WhiteKing,
-	'p': BlackPawn,
-	'r': BlackRook,
-	'n': BlackKnight,
-	'b': BlackBishop,
-	'q': BlackQueen,
-	'k': BlackKing,
-}
-
 // flipBoardThroughHorizontalAxis flip a bitboard through horizontal axis
 func flipBoardThroughHorizontalAxis(bitboard uint64) uint64 {
 	return (bitboard << 56) | // Map from RANK 1 to RANK 8
@@ -120,4 +104,127 @@ func flipBoardThroughHorizontalAxis(bitboard uint64) uint64 {
 // Callers must pass a valid index.
 func flipIndexThroughHorizontalAxis(index int) int {
 	return 8*(7-index/8) + index%8
+}
+
+// clearBitAcrossBoards clears the same index from every given bitboard.
+func clearBitAcrossBoards(index int, bitboards ...*uint64) {
+	for _, bitboard := range bitboards {
+		clearBit(index, bitboard)
+	}
+}
+
+// isAtSameRank reports whether two indices are on the same rank.
+func isAtSameRank(index1, index2 int) bool {
+	return index1/8 == index2/8
+}
+
+// isAtSameFile reports whether two indices are on the same file.
+func isAtSameFile(index1, index2 int) bool {
+	return index1%8 == index2%8
+}
+
+// isAtSameDiagonal reports whether two indices are on the same diagonal.
+func isAtSameDiagonal(index1, index2 int) bool {
+	return index1/8+index1%8 == index2/8+index2%8
+}
+
+// isAtSameAntiDiagonal reports whether two indices are on the same anti-diagonal.
+func isAtSameAntiDiagonal(index1, index2 int) bool {
+	return index1/8-index1%8 == index2/8-index2%8
+}
+
+// calculateRayAttackLine returns the squares strictly between min and max on
+// the line identified by direction. Both endpoints are excluded.
+func calculateRayAttackLine(min, max, direction int) uint64 {
+	var rayline uint64
+	switch direction {
+	case Rank:
+		rayline = RankMasks[min/8]
+	case File:
+		rayline = FileMasks[7-min%8]
+	case Diagonal:
+		rayline = DiagonalMasks[14-(min/8+min%8)]
+	case AntiDiagonal:
+		rayline = AntiDiagonalMasks[7-(min/8-min%8)]
+	}
+
+	return rayline & ((0x1 << max) - 1) & ^((0x1 << (min + 1)) - 1)
+}
+
+// appendDestinationMoves adds one move for every destination bit (same source, different destination).
+func appendDestinationMoves(moves []Move, fromBoard, toBoard, fromIndex int, destinations uint64) []Move {
+	for destinations != 0 {
+		toIndex := bits.TrailingZeros64(destinations)
+		moves = append(moves, Move{
+			FromBoard: fromBoard,
+			FromIndex: fromIndex,
+			ToBoard:   toBoard,
+			ToIndex:   toIndex,
+		})
+		clearBit(toIndex, &destinations)
+	}
+
+	return moves
+}
+
+// appendSourceMoves adds one move for every source bit (different source, same destination).
+func appendSourceMoves(moves []Move, fromBoard, toBoard, toIndex int, sources uint64) []Move {
+	for sources != 0 {
+		fromIndex := bits.TrailingZeros64(sources)
+		moves = append(moves, Move{
+			FromBoard: fromBoard,
+			FromIndex: fromIndex,
+			ToBoard:   toBoard,
+			ToIndex:   toIndex,
+		})
+		clearBit(fromIndex, &sources)
+	}
+
+	return moves
+}
+
+// appendPawnCaptureMoves adds one capture move for every source bit (different source, same destination)
+// Moves to the last rank are expanded into the four promotions.
+func appendPawnCaptureMoves(moves []Move, sources uint64, toIndex int) []Move {
+	for sources != 0 {
+		fromIndex := bits.TrailingZeros64(sources)
+		moves = appendPawnMove(moves, fromIndex, toIndex)
+		clearBit(fromIndex, &sources)
+	}
+
+	return moves
+}
+
+// appendPawnMove adds a White pawn move, expanding promotions into queen,
+// rook, bishop and knight moves.
+func appendPawnMove(moves []Move, fromIndex, toIndex int) []Move {
+	if 56 <= toIndex && toIndex <= 63 {
+		for _, toBoard := range [4]int{WhiteQueen, WhiteRook, WhiteBishop, WhiteKnight} {
+			moves = append(moves, Move{
+				FromBoard: WhitePawn,
+				FromIndex: fromIndex,
+				ToBoard:   toBoard,
+				ToIndex:   toIndex,
+			})
+		}
+		return moves
+	}
+
+	return append(moves, Move{
+		FromBoard: WhitePawn,
+		FromIndex: fromIndex,
+		ToBoard:   WhitePawn,
+		ToIndex:   toIndex,
+	})
+}
+
+// abs calculate the absolute value of an integer.
+// Note that, this function may have some overflow issue with max/min
+// integer value (which is why Go doesn't have a built-in function for abs int),
+// but since the engine didn't deal with such number, it's acceptable.
+func abs(a int) int {
+	if a < 0 {
+		return -a
+	}
+	return a
 }

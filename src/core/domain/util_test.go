@@ -3,6 +3,7 @@ package engine
 import (
 	"math"
 	"math/rand"
+	"reflect"
 	"testing"
 )
 
@@ -655,6 +656,767 @@ func TestFlipIndexThroughHorizontalAxis(t *testing.T) {
 			got := flipIndexThroughHorizontalAxis(tt.index)
 			if got != tt.want {
 				t.Errorf("flipIndexThroughHorizontalAxis() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_clearBitAcrossBoards(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index     int
+		bitboards []*uint64
+	}{
+		{
+			"ClearBitAcrossBoards_MultipleBoards_Success",
+			34,
+			[]*uint64{
+				new(uint64(0x0000000400000001)), // bit 0 and bit 34
+				new(uint64(0x0000000100000000)), // bit 32 only
+				new(uint64(0x0000001400000000)), // bit 34 and bit 36
+			},
+		},
+		{
+			"ClearBitAcrossBoards_Boundary_Lower_Success",
+			0,
+			[]*uint64{
+				new(uint64(0x0000000000000001)), // bit 0 only
+				new(uint64(0x0000000400000001)), // bit 0 and bit 34
+				new(uint64(0x0000000400000000)), // bit 34 only
+			},
+		},
+		{
+			"ClearBitAcrossBoards_Boundary_Upper_Success",
+			63,
+			[]*uint64{
+				new(uint64(0x8000000000000000)), // bit 63 only
+				new(uint64(0x8000000000000001)), // bit 63 and bit 0
+				new(uint64(0x0000000000000001)), // bit 0 only
+			},
+		},
+		{
+			"ClearBitAcrossBoards_BitAlreadyZero_Success",
+			34,
+			[]*uint64{
+				new(uint64(0x0000000000000001)), // bit 0 only
+				new(uint64(0x8000000000000000)), // bit 63 only
+			},
+		},
+		{
+			"ClearBitAcrossBoards_NoBoards_Success",
+			34,
+			nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var oldBitboards []uint64
+			for _, bb := range tt.bitboards {
+				oldbb := *bb
+				oldBitboards = append(oldBitboards, oldbb)
+			}
+
+			clearBitAcrossBoards(tt.index, tt.bitboards...)
+
+			mask := uint64(0x1) << uint64(tt.index)
+
+			// Business rule check: clear bit should make the bit at that specific index
+			// to 0
+			for i, bitboard := range tt.bitboards {
+				if *bitboard&mask != 0 {
+					t.Errorf("clearBitAcrossBoards() failed: the bit at index %d is not 0", tt.index)
+				}
+
+				// Business rule: clear bit must affect the bit at 'index', other bits should
+				// preserver their value -> newbb OR mask = oldbb OR mask (mask = 1 << index)
+				if *bitboard|mask != oldBitboards[i]|mask {
+					t.Error("clearBitAcrossBoards() failed: other bits aside from index was modified")
+				}
+
+			}
+		})
+	}
+}
+
+func Test_isAtSameRank(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index1 int
+		index2 int
+		want   bool
+	}{
+		{
+			"SameRank_Rank1Boundary_Success",
+			toIndex("h1"),
+			toIndex("a1"),
+			true,
+		},
+		{
+			"SameRank_Middle_Success",
+			toIndex("e4"),
+			toIndex("h4"),
+			true,
+		},
+		{
+			"SameRank_DifferentRank_Failure",
+			toIndex("e4"),
+			toIndex("e5"),
+			false,
+		},
+		{
+			"SameRank_AdjacentRanksBoundary_Failure",
+			toIndex("a1"),
+			toIndex("h2"),
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isAtSameRank(tt.index1, tt.index2)
+			if tt.want != got {
+				t.Errorf("isAtSameRank() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_isAtSameFile(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index1 int
+		index2 int
+		want   bool
+	}{
+		{
+			"SameFile_AFileBoundary_Success",
+			toIndex("a1"),
+			toIndex("a8"),
+			true,
+		},
+		{
+			"SameFile_Middle_Success",
+			toIndex("e4"),
+			toIndex("e5"),
+			true,
+		},
+		{
+			"SameFile_HFileBoundary_Success",
+			toIndex("h1"),
+			toIndex("h8"),
+			true,
+		},
+		{
+			"SameFile_AdjacentFilesBoundary_Failure",
+			toIndex("e4"),
+			toIndex("d4"),
+			false,
+		},
+		{
+			"SameFile_OppositeFiles_Failure",
+			toIndex("a1"),
+			toIndex("h1"),
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isAtSameFile(tt.index1, tt.index2)
+			if tt.want != got {
+				t.Errorf("isAtSameFile() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_isAtSameDiagonal(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index1 int
+		index2 int
+		want   bool
+	}{
+		{
+			"SameDiagonal_MainDiagonalBoundary_Success",
+			toIndex("a1"),
+			toIndex("h8"),
+			true,
+		},
+		{
+			"SameDiagonal_Middle_Success",
+			toIndex("d4"),
+			toIndex("h8"),
+			true,
+		},
+		{
+			"SameDiagonal_AdjacentDiagonalsBoundary_Failure",
+			toIndex("e4"),
+			toIndex("d4"),
+			false,
+		},
+		{
+			"SameDiagonal_OppositeCorners_Failure",
+			toIndex("h1"),
+			toIndex("a8"),
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isAtSameDiagonal(tt.index1, tt.index2)
+			if tt.want != got {
+				t.Errorf("isAtSameDiagonal() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_isAtSameAntiDiagonal(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		index1 int
+		index2 int
+		want   bool
+	}{
+		{
+			"SameAntiDiagonal_MainAntiDiagonalBoundary_Success",
+			toIndex("h1"),
+			toIndex("a8"),
+			true,
+		},
+		{
+			"SameAntiDiagonal_Middle_Success",
+			toIndex("d4"),
+			toIndex("c5"),
+			true,
+		},
+		{
+			"SameAntiDiagonal_AdjacentAntiDiagonalsBoundary_Failure",
+			toIndex("e4"),
+			toIndex("d4"),
+			false,
+		},
+		{
+			"SameAntiDiagonal_OppositeCorners_Failure",
+			toIndex("a1"),
+			toIndex("h8"),
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isAtSameAntiDiagonal(tt.index1, tt.index2)
+			if tt.want != got {
+				t.Errorf("isAtSameAntiDiagonal() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_calculateRayAttackLine(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		min       int
+		max       int
+		direction int
+		want      uint64
+	}{
+		// Both endpoints are excluded: only the squares strictly between min and
+		// max on the line selected by direction are returned.
+		{
+			"Rank_AdjacentSquares_Empty",
+			toIndex("h1"),
+			toIndex("e1"),
+			Rank,
+			0x6, // F1, G1
+		},
+		{
+			"Rank_FullRank_Empty",
+			toIndex("h1"),
+			toIndex("a1"),
+			Rank,
+			0x7E, // B1..G1
+		},
+		{
+			"Rank_MiddleOfBoard_Empty",
+			toIndex("h4"),
+			toIndex("d4"),
+			Rank,
+			0x0E000000, // E4, F4, G4
+		},
+		{
+			"Rank_NoSquaresBetween_Empty",
+			toIndex("e1"),
+			toIndex("d1"),
+			Rank,
+			0x0,
+		},
+		{
+			"File_AdjacentSquares_Empty",
+			toIndex("e4"),
+			toIndex("e5"),
+			File,
+			0x0,
+		},
+		{
+			"File_MiddleOfBoard_Empty",
+			toIndex("e1"),
+			toIndex("e4"),
+			File,
+			0x80800, // E2, E3
+		},
+		{
+			"Diagonal_MiddleOfBoard_Empty",
+			toIndex("d4"),
+			toIndex("g7"),
+			Diagonal,
+			0x40800000000, // E5, F6
+		},
+		{
+			"Diagonal_AdjacentSquares_Empty",
+			toIndex("a1"),
+			toIndex("b2"),
+			Diagonal,
+			0x0,
+		},
+		{
+			"AntiDiagonal_MiddleOfBoard_Empty",
+			toIndex("g1"),
+			toIndex("d4"),
+			AntiDiagonal,
+			0x80400, // E3, F2
+		},
+		{
+			"AntiDiagonal_AdjacentSquares_Empty",
+			toIndex("e4"),
+			toIndex("d5"),
+			AntiDiagonal,
+			0x0,
+		},
+		{
+			"SameSquare_Empty",
+			toIndex("e4"),
+			toIndex("e4"),
+			Rank,
+			0x0,
+		},
+		{
+			"UnknownDirection_Empty",
+			toIndex("e1"),
+			toIndex("e4"),
+			0, // Not a defined direction
+			0x0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := calculateRayAttackLine(tt.min, tt.max, tt.direction)
+			if tt.want != got {
+				t.Errorf("calculateRayAttackLine() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_appendDestinationMoves(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		moves        []Move
+		fromBoard    int
+		toBoard      int
+		fromIndex    int
+		destinations uint64
+		want         []Move
+	}{
+		{
+			"NoDestinations_Success",
+			nil,
+			WhiteKnight,
+			WhiteKnight,
+			toIndex("g1"),
+			0x0,
+			nil,
+		},
+		{
+			"SingleDestination_Success",
+			nil,
+			WhiteKnight,
+			WhiteKnight,
+			toIndex("g1"),
+			0x1 << uint64(toIndex("f3")),
+			[]Move{
+				{FromBoard: WhiteKnight, FromIndex: toIndex("g1"), ToBoard: WhiteKnight, ToIndex: toIndex("f3")},
+			},
+		},
+		{
+			"MultipleDestinations_AscendingIndexOrder_Success",
+			nil,
+			WhiteKnight,
+			WhiteKnight,
+			toIndex("g1"),
+			(0x1 << uint64(toIndex("e2"))) | (0x1 << uint64(toIndex("h3"))) | (0x1 << uint64(toIndex("f3"))),
+			[]Move{
+				{FromBoard: WhiteKnight, FromIndex: toIndex("g1"), ToBoard: WhiteKnight, ToIndex: toIndex("e2")},
+				{FromBoard: WhiteKnight, FromIndex: toIndex("g1"), ToBoard: WhiteKnight, ToIndex: toIndex("h3")},
+				{FromBoard: WhiteKnight, FromIndex: toIndex("g1"), ToBoard: WhiteKnight, ToIndex: toIndex("f3")},
+			},
+		},
+		{
+			"ExistingMovesPreserved_Success",
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+			},
+			WhiteQueen,
+			WhiteQueen,
+			toIndex("d1"),
+			0x1 << uint64(toIndex("d2")),
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+				{FromBoard: WhiteQueen, FromIndex: toIndex("d1"), ToBoard: WhiteQueen, ToIndex: toIndex("d2")},
+			},
+		},
+		{
+			"UpperIndexBoundary_Success",
+			nil,
+			WhiteQueen,
+			WhiteQueen,
+			toIndex("a1"),
+			0x1 << uint64(toIndex("a8")),
+			[]Move{
+				{FromBoard: WhiteQueen, FromIndex: toIndex("a1"), ToBoard: WhiteQueen, ToIndex: toIndex("a8")},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := appendDestinationMoves(tt.moves, tt.fromBoard, tt.toBoard, tt.fromIndex, tt.destinations)
+			if !reflect.DeepEqual(tt.want, got) {
+				t.Errorf("appendDestinationMoves() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_appendSourceMoves(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		moves     []Move
+		fromBoard int
+		toBoard   int
+		toIndex   int
+		sources   uint64
+		want      []Move
+	}{
+		{
+			"NoSources_Success",
+			nil,
+			WhiteRook,
+			WhiteRook,
+			toIndex("e4"),
+			0x0,
+			nil,
+		},
+		{
+			"SingleSource_Success",
+			nil,
+			WhiteRook,
+			WhiteRook,
+			toIndex("a8"),
+			0x1 << uint64(toIndex("a1")),
+			[]Move{
+				{FromBoard: WhiteRook, FromIndex: toIndex("a1"), ToBoard: WhiteRook, ToIndex: toIndex("a8")},
+			},
+		},
+		{
+			"MultipleSources_AscendingIndexOrder_Success",
+			nil,
+			WhiteRook,
+			WhiteRook,
+			toIndex("e4"),
+			(0x1 << uint64(toIndex("a4"))) | (0x1 << uint64(toIndex("h4"))),
+			[]Move{
+				{FromBoard: WhiteRook, FromIndex: toIndex("h4"), ToBoard: WhiteRook, ToIndex: toIndex("e4")},
+				{FromBoard: WhiteRook, FromIndex: toIndex("a4"), ToBoard: WhiteRook, ToIndex: toIndex("e4")},
+			},
+		},
+		{
+			"LowerIndexBoundary_Success",
+			nil,
+			WhiteRook,
+			WhiteRook,
+			toIndex("h8"),
+			0x1 << uint64(toIndex("h1")),
+			[]Move{
+				{FromBoard: WhiteRook, FromIndex: toIndex("h1"), ToBoard: WhiteRook, ToIndex: toIndex("h8")},
+			},
+		},
+		{
+			"UpperIndexBoundary_Success",
+			nil,
+			WhiteRook,
+			WhiteRook,
+			toIndex("a1"),
+			0x1 << uint64(toIndex("a8")),
+			[]Move{
+				{FromBoard: WhiteRook, FromIndex: toIndex("a8"), ToBoard: WhiteRook, ToIndex: toIndex("a1")},
+			},
+		},
+		{
+			"ExistingMovesPreserved_Success",
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+			},
+			WhiteRook,
+			WhiteRook,
+			toIndex("e4"),
+			0x1 << uint64(toIndex("h4")),
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+				{FromBoard: WhiteRook, FromIndex: toIndex("h4"), ToBoard: WhiteRook, ToIndex: toIndex("e4")},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := appendSourceMoves(tt.moves, tt.fromBoard, tt.toBoard, tt.toIndex, tt.sources)
+			if !reflect.DeepEqual(tt.want, got) {
+				t.Errorf("appendSourceMoves() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_appendPawnCaptureMoves(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		moves   []Move
+		sources uint64
+		toIndex int
+		want    []Move
+	}{
+		{
+			"NoSources_Success",
+			nil,
+			0x0,
+			toIndex("d5"),
+			nil,
+		},
+		{
+			"SingleCapture_Success",
+			nil,
+			0x1 << uint64(toIndex("e4")),
+			toIndex("d5"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("e4"), ToBoard: WhitePawn, ToIndex: toIndex("d5")},
+			},
+		},
+		{
+			"MultipleSources_AscendingIndexOrder_Success",
+			nil,
+			(0x1 << uint64(toIndex("e4"))) | (0x1 << uint64(toIndex("c4"))),
+			toIndex("d5"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("e4"), ToBoard: WhitePawn, ToIndex: toIndex("d5")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("c4"), ToBoard: WhitePawn, ToIndex: toIndex("d5")},
+			},
+		},
+		{
+			"PromotionCapture_UpperBoundary_Success",
+			nil,
+			0x1 << uint64(toIndex("b7")),
+			toIndex("a8"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteQueen, ToIndex: toIndex("a8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteRook, ToIndex: toIndex("a8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteBishop, ToIndex: toIndex("a8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteKnight, ToIndex: toIndex("a8")},
+			},
+		},
+		{
+			"PromotionCapture_LowerBoundary_Success",
+			nil,
+			0x1 << uint64(toIndex("g7")),
+			toIndex("h8"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("g7"), ToBoard: WhiteQueen, ToIndex: toIndex("h8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("g7"), ToBoard: WhiteRook, ToIndex: toIndex("h8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("g7"), ToBoard: WhiteBishop, ToIndex: toIndex("h8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("g7"), ToBoard: WhiteKnight, ToIndex: toIndex("h8")},
+			},
+		},
+		{
+			"MultiplePromotionSources_Success",
+			nil,
+			(0x1 << uint64(toIndex("c7"))) | (0x1 << uint64(toIndex("a7"))),
+			toIndex("b8"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("c7"), ToBoard: WhiteQueen, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("c7"), ToBoard: WhiteRook, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("c7"), ToBoard: WhiteBishop, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("c7"), ToBoard: WhiteKnight, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("a7"), ToBoard: WhiteQueen, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("a7"), ToBoard: WhiteRook, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("a7"), ToBoard: WhiteBishop, ToIndex: toIndex("b8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("a7"), ToBoard: WhiteKnight, ToIndex: toIndex("b8")},
+			},
+		},
+		{
+			"ExistingMovesPreserved_Success",
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+			},
+			0x1 << uint64(toIndex("e4")),
+			toIndex("d5"),
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("e4"), ToBoard: WhitePawn, ToIndex: toIndex("d5")},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := appendPawnCaptureMoves(tt.moves, tt.sources, tt.toIndex)
+			if !reflect.DeepEqual(tt.want, got) {
+				t.Errorf("appendPawnCaptureMoves() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_appendPawnMove(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		moves     []Move
+		fromIndex int
+		toIndex   int
+		want      []Move
+	}{
+		{
+			"SinglePush_Success",
+			nil,
+			toIndex("e2"),
+			toIndex("e3"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("e2"), ToBoard: WhitePawn, ToIndex: toIndex("e3")},
+			},
+		},
+		{
+			"DoublePush_Success",
+			nil,
+			toIndex("e2"),
+			toIndex("e4"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("e2"), ToBoard: WhitePawn, ToIndex: toIndex("e4")},
+			},
+		},
+		{
+			"LastNonPromotionRank_Success",
+			nil,
+			toIndex("a6"),
+			toIndex("a7"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("a6"), ToBoard: WhitePawn, ToIndex: toIndex("a7")},
+			},
+		},
+		{
+			"Promotion_LowerBoundary_Success",
+			nil,
+			toIndex("h7"),
+			toIndex("h8"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("h7"), ToBoard: WhiteQueen, ToIndex: toIndex("h8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("h7"), ToBoard: WhiteRook, ToIndex: toIndex("h8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("h7"), ToBoard: WhiteBishop, ToIndex: toIndex("h8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("h7"), ToBoard: WhiteKnight, ToIndex: toIndex("h8")},
+			},
+		},
+		{
+			"Promotion_UpperBoundary_Success",
+			nil,
+			toIndex("b7"),
+			toIndex("a8"),
+			[]Move{
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteQueen, ToIndex: toIndex("a8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteRook, ToIndex: toIndex("a8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteBishop, ToIndex: toIndex("a8")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("b7"), ToBoard: WhiteKnight, ToIndex: toIndex("a8")},
+			},
+		},
+		{
+			"ExistingMovesPreserved_Success",
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+			},
+			toIndex("e2"),
+			toIndex("e3"),
+			[]Move{
+				{Castling: WhiteKingSide, FromBoard: WhiteKing, FromIndex: toIndex("e1"), ToBoard: WhiteKing, ToIndex: toIndex("g1")},
+				{FromBoard: WhitePawn, FromIndex: toIndex("e2"), ToBoard: WhitePawn, ToIndex: toIndex("e3")},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := appendPawnMove(tt.moves, tt.fromIndex, tt.toIndex)
+			if !reflect.DeepEqual(tt.want, got) {
+				t.Errorf("appendPawnMove() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_abs(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		a    int
+		want int
+	}{
+		{
+			"Positive_Success",
+			42,
+			42,
+		},
+		{
+			"Negative_Success",
+			-42,
+			42,
+		},
+		{
+			"Zero_Success",
+			0,
+			0,
+		},
+		{
+			"NegativeOne_Boundary_Success",
+			-1,
+			1,
+		},
+		{
+			"MaxInt_Boundary_Success",
+			math.MaxInt,
+			math.MaxInt,
+		},
+		{
+			"NegativeMaxInt_Boundary_Success",
+			-math.MaxInt,
+			math.MaxInt,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := abs(tt.a)
+			if tt.want != got {
+				t.Errorf("abs() = %v, want %v", got, tt.want)
 			}
 		})
 	}
