@@ -249,11 +249,13 @@ func (chess *Chess) Perft(depth int, tt *TranspositionTable) int {
 		return len(chess.MoveGeneration())
 	}
 
+	// Look up transposition table
 	key := chess.generateTableKey(depth)
 	if val, ok := tt.Probe(key); ok {
 		return val.count
 	}
 
+	// If miss, traverse to deeper depth
 	count := 0
 	for _, move := range chess.MoveGeneration() {
 		clone := chess.Clone()
@@ -261,6 +263,7 @@ func (chess *Chess) Perft(depth int, tt *TranspositionTable) int {
 		count += clone.Perft(depth-1, tt)
 	}
 
+	// Store result in transposition table
 	tt.Store(entry{key: key, count: count})
 
 	return count
@@ -310,7 +313,6 @@ func (chess *Chess) FastPerft(depth int) (map[string]int, int) {
 			tt := NewTranspositionTable(19)
 			clone := chess.Clone()
 			clone.MakeMove(move)
-			// count := clone.Perft(depth - 1)
 			count := clone.Perft(depth-1, tt)
 
 			mutex.Lock()
