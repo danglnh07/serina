@@ -153,9 +153,8 @@ func (chess *Chess) MakeMove(move Move) {
 		return
 	}
 
-	// Record the old state before making move, since some states
-	// need old value for recalculating
-	old := chess.Clone()
+	// Check if there is any capture for calculating halfmove
+	hasCapture := isPieceAtIndex(chess.whites()|chess.blacks(), move.ToIndex)
 
 	// Move the piece and place it on its destination.
 	clearBit(move.FromIndex, &chess.Boards[move.FromBoard])
@@ -220,7 +219,7 @@ func (chess *Chess) MakeMove(move Move) {
 		}
 	}
 
-	if move.FromBoard == WhitePawn || move.FromBoard == BlackPawn || isPieceAtIndex(old.blacks()|old.whites(), captureIndex) {
+	if move.FromBoard == WhitePawn || move.FromBoard == BlackPawn || hasCapture {
 		chess.Halfmove = 0
 	} else {
 		chess.Halfmove++
