@@ -55,24 +55,41 @@ var (
 )
 
 const (
-	// RANK constant. Its value is the number of bit you need to
-	Rank         = 1
-	File         = 8
-	Diagonal     = 7
+	// Rank constant. Its value is the number of bit you need to shift
+	// to move 1 square along the Rank direction
+	Rank = 1
+	// File constant. Its value is the number of bit you need to shift
+	// to move 1 square along the File direction
+	File = 8
+	// Diagonal constant. Its value is the number of bit you need to shift
+	// to move 1 square along the Diagonal direction
+	Diagonal = 7
+	// Anti-diagonal constant. Its value is the number of bit you need to shift
+	// to move 1 square along the Anti-diagonal direction
 	AntiDiagonal = 9
 )
 
 const (
+	// White side to move constant. Its value does not matter
 	White = 8
+	// Black side to move constant. Its value does not matter
 	Black = 16
 )
 
+// Castling mask (KQkq) used 4 bits to represent (there are a total of 2^4 cases).
+
 const (
-	WhiteKingSide  = 8
+	// White King side castling mask (1000)
+	WhiteKingSide = 8
+	// White Queen side castling mask (0100)
 	WhiteQueenSide = 4
-	BlackKingSide  = 2
+	// Black King side castling mask (0010)
+	BlackKingSide = 2
+	// Black Queen side castling mask (0001)
 	BlackQueenSide = 1
 )
+
+// Piece value constants. Its value is the index of the Boards array
 
 const (
 	WhitePawn = iota
@@ -88,6 +105,8 @@ const (
 	BlackQueen
 	BlackKing
 )
+
+// Castling related masks. These masks are used to check if a castling can be performed
 
 var (
 	WhiteKingSideCastleEmptyMask   = (FileMasks[5] | FileMasks[6]) & RankMasks[0]                // F1, G1
