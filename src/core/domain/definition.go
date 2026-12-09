@@ -139,3 +139,13 @@ var csMapping = map[int][5]int{
 	BlackKingSide:  {56, 58, 59, 57, 12},
 	BlackQueenSide: {63, 60, 59, 61, 12},
 }
+
+// MaximumDepthSupported is the maximum depth that the engine will allow
+// for tree traversal
+const MaximumDepthSupported = 30
+
+// KeySize is the size of the keys array that holds the pseudo-random
+// numbers used for transposition table. The number 802 is calculated by
+//
+// 12 x 64 piece-square pair + 2 side-to-move + 16 castling + 16 enpassant target
+const KeySize = 802 + MaximumDepthSupported

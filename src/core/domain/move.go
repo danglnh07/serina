@@ -235,7 +235,7 @@ func (chess *Chess) MakeMove(move Move) {
 
 // Perft counts the leaf nodes of the legal move tree to the given depth. It
 // uses position cloning rather than make/unmake and is single threaded.
-func (chess *Chess) Perft(depth int) int {
+func (chess *Chess) Perft(depth int, tt *TranspositionTable) int {
 	if depth == 0 {
 		return 1
 	}
@@ -250,12 +250,19 @@ func (chess *Chess) Perft(depth int) int {
 		return len(chess.MoveGeneration())
 	}
 
+	key := chess.generateTableKey(depth)
+	if val, ok := tt.Probe(key); ok {
+		return val.count
+	}
+
 	count := 0
 	for _, move := range chess.MoveGeneration() {
 		clone := chess.Clone()
 		clone.MakeMove(move)
-		count += clone.Perft(depth - 1)
+		count += clone.Perft(depth-1, tt)
 	}
+
+	tt.Store(entry{key: key, count: count})
 
 	return count
 }
@@ -273,7 +280,7 @@ func (chess *Chess) DividePerft(depth int) (map[string]int, int) {
 	for _, move := range chess.MoveGeneration() {
 		clone := chess.Clone()
 		clone.MakeMove(move)
-		count := clone.Perft(depth - 1)
+		count := clone.Perft(depth-1, NewTranspositionTable(20))
 		total += count
 		results[move.String()] = count
 	}
@@ -301,9 +308,11 @@ func (chess *Chess) FastPerft(depth int) (map[string]int, int) {
 		go func(move Move) {
 			defer wg.Done()
 
+			tt := NewTranspositionTable(19)
 			clone := chess.Clone()
 			clone.MakeMove(move)
-			count := clone.Perft(depth - 1)
+			// count := clone.Perft(depth - 1)
+			count := clone.Perft(depth-1, tt)
 
 			mutex.Lock()
 			result[move.String()] = count
