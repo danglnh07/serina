@@ -240,6 +240,16 @@ func (chess *Chess) Perft(depth int) int {
 		return 1
 	}
 
+	// Since depth 1 is just the number of move available, counting
+	// the moves and return is must faster than leverage to depth 0.
+	// For example, default position at depth 6 has 119,060,324 nodes,
+	// depth 7 has 3,195,901,860; so leverage to depth 0 would make this
+	// function be called more than 3 billion times, which is way slower
+	// than just count the moves length
+	if depth == 1 {
+		return len(chess.MoveGeneration())
+	}
+
 	count := 0
 	for _, move := range chess.MoveGeneration() {
 		clone := chess.Clone()
