@@ -150,6 +150,9 @@ func (chess *Chess) Clone() *Chess {
 	return clone
 }
 
+// Flip flips the whole chess struct through horizontal axis.
+// It means that the all the boards, side to move, castling rights
+// and en passant target are flipped,
 func (chess *Chess) Flip() {
 	// Flip bitboards
 	for i := range 6 {
@@ -175,6 +178,7 @@ func (chess *Chess) Flip() {
 	// Halfmove and Fullmove shouldn't be affected
 }
 
+// IsChecked return true if the king of the current side to move is checked
 func (chess *Chess) IsChecked() bool {
 	if chess.SideToMove == White {
 		return chess.isWhiteKingChecked()
