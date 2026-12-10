@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	engine "serina/src/core/domain"
+	engine "serina/src/core/engine"
 )
 
 // sq converts an algebraic square (e.g. "e4") to the engine's bitboard index.

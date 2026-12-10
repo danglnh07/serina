@@ -3,7 +3,7 @@ package engine_test
 import (
 	"testing"
 
-	engine "serina/src/core/domain"
+	engine "serina/src/core/engine"
 )
 
 func TestChess_Clear(t *testing.T) {
