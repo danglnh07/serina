@@ -14,8 +14,9 @@ func (chess *Chess) InitKeys() {
 	}
 }
 
-// generateTableKey generate the transposition table key using Zobrist hashing
-func (chess *Chess) generateTableKey(depth int) int64 {
+// hash generate a transposition table key using the curent chess state
+// (bitboards, side to move, castling, en passant) with Zobrist hashing
+func (chess *Chess) hash() int64 {
 	var result int64
 
 	for i := WhitePawn; i <= BlackKing; i++ {
@@ -41,20 +42,11 @@ func (chess *Chess) generateTableKey(depth int) int64 {
 		result ^= keys[778+fileIndex+chess.SideToMove]
 	}
 
-	return result ^ keys[802+depth]
+	return result
 }
 
-// entry is the transposition table entry
-type entry struct {
-	key   int64
-	count int
-}
-
-// TranspositionTable implement transposition table as an array instead of hash map.
-type TranspositionTable struct {
-	// entries is the array of entries of table
-	entries []entry
-
+// TranspositionTableMetadata contains transposition table metadata
+type TranspositionTableMetadata struct {
 	// mask is the bitmask to limit the size of the entries slice. Since the
 	// key is 64 bits, if we use the whole key size, then the entries slice size
 	// would be 2^64, which would be too large. mask allow for adjust the size, though
@@ -71,31 +63,13 @@ type TranspositionTable struct {
 	stores int64
 }
 
-// NewTranspositionTable initialize a new TranspositionTable.
-// bits is used to determine the size of the table (2^bits)
-func NewTranspositionTable(bits int) *TranspositionTable {
-	size := int64(1) << bits
-	return &TranspositionTable{
-		entries: make([]entry, size),
-		mask:    size - 1,
-	}
-}
+// TranspositionTable implements transposition table as an 2^n array instead of a hashmap
+type TranspositionTable[E any] interface {
+	// Probe check if an entry exist by a key. Return the entry (default value if not found)
+	// and a boolean flag (true if found, false otherwise).
+	// probes will be increased regardless of hit or miss.
+	Probe(key int64) (E, bool)
 
-// Probe check if an entry exist by a key. Return the entry (nil if not found)
-// and a boolean flag (true if found, false otherwise).
-// probes will be increased regardless of hit or miss
-func (tt *TranspositionTable) Probe(key int64) (*entry, bool) {
-	tt.probes++
-	e := &tt.entries[key&tt.mask]
-	if e.key == key {
-		tt.hits++
-		return e, true
-	}
-	return nil, false
-}
-
-// Store store an entry to the transposition table.
-func (tt *TranspositionTable) Store(entry entry) {
-	tt.stores++
-	tt.entries[entry.key&tt.mask] = entry
+	// Store store an entry to the transposition table.
+	Store(E)
 }

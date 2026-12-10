@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"sync"
 )
 
 // Move describe information needed for making move
@@ -230,99 +229,4 @@ func (chess *Chess) MakeMove(move Move) {
 	}
 
 	chess.SideToMove = White + Black - chess.SideToMove
-}
-
-// Perft counts the leaf nodes of the legal move tree to the given depth. It
-// uses position cloning rather than make/unmake and is single threaded.
-func (chess *Chess) Perft(depth int, tt *TranspositionTable) int {
-	if depth == 0 {
-		return 1
-	}
-
-	// Since depth 1 is just the number of move available, counting
-	// the moves and return is must faster than leverage to depth 0.
-	// For example, default position at depth 6 has 119,060,324 nodes,
-	// depth 7 has 3,195,901,860; so leverage to depth 0 would make this
-	// function be called more than 3 billion times, which is way slower
-	// than just count the moves length
-	if depth == 1 {
-		return len(chess.MoveGeneration())
-	}
-
-	// Look up transposition table
-	key := chess.generateTableKey(depth)
-	if val, ok := tt.Probe(key); ok {
-		return val.count
-	}
-
-	// If miss, traverse to deeper depth
-	count := 0
-	for _, move := range chess.MoveGeneration() {
-		clone := chess.Clone()
-		clone.MakeMove(move)
-		count += clone.Perft(depth-1, tt)
-	}
-
-	// Store result in transposition table
-	tt.Store(entry{key: key, count: count})
-
-	return count
-}
-
-// DividePerft returns the perft result split by root move, together with the
-// total node count.
-func (chess *Chess) DividePerft(depth int) (map[string]int, int) {
-	if depth <= 0 {
-		return nil, 1
-	}
-
-	results := make(map[string]int)
-	total := 0
-
-	for _, move := range chess.MoveGeneration() {
-		clone := chess.Clone()
-		clone.MakeMove(move)
-		count := clone.Perft(depth-1, NewTranspositionTable(20))
-		total += count
-		results[move.String()] = count
-	}
-
-	return results, total
-}
-
-// FastPerft returns the divide perft result using one goroutine per root move
-// when the tree is large enough to justify it.
-func (chess *Chess) FastPerft(depth int) (map[string]int, int) {
-	if depth <= 3 {
-		return chess.DividePerft(depth)
-	}
-
-	var (
-		wg     sync.WaitGroup
-		mutex  sync.Mutex
-		total  = 0
-		result = make(map[string]int)
-	)
-
-	for _, move := range chess.MoveGeneration() {
-		wg.Add(1)
-
-		go func(move Move) {
-			defer wg.Done()
-
-			tt := NewTranspositionTable(19)
-			clone := chess.Clone()
-			clone.MakeMove(move)
-			count := clone.Perft(depth-1, tt)
-
-			mutex.Lock()
-			result[move.String()] = count
-			total += count
-			mutex.Unlock()
-		}(move)
-	}
-
-	wg.Wait()
-
-	return result, total
 }
