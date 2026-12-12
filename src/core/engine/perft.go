@@ -7,7 +7,7 @@ func (chess *Chess) generatePerftKey(depth int) int64 {
 	return keys[802+depth] ^ chess.hash()
 }
 
-// entry is the transposition table entry
+// PerftEntry is the transposition table entry
 type PerftEntry struct {
 	key   int64
 	count int
