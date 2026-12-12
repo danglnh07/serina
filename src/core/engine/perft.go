@@ -3,8 +3,8 @@ package engine
 import "sync"
 
 // generatePerftKey generate the transposition table key using Zobrist hashing
-func (chess *Chess) generatePerftKey(depth int) int64 {
-	return keys[802+depth] ^ chess.hash()
+func (chess *Chess) generatePerftKey(depth int, keys []int64) int64 {
+	return keys[802+depth] ^ chess.hash(keys)
 }
 
 // PerftEntry is the transposition table entry
@@ -48,7 +48,7 @@ func (tt *PerftTranspositionTable) Store(entry PerftEntry) {
 
 // Perft counts the leaf nodes of the legal move tree to the given depth. It
 // uses position cloning rather than make/unmake and is single threaded.
-func (chess *Chess) Perft(depth int, tt TranspositionTable[PerftEntry]) int {
+func (chess *Chess) Perft(depth int, tt TranspositionTable[PerftEntry], keys []int64) int {
 	if depth == 0 {
 		return 1
 	}
@@ -64,7 +64,7 @@ func (chess *Chess) Perft(depth int, tt TranspositionTable[PerftEntry]) int {
 	}
 
 	// Look up transposition table
-	key := chess.generatePerftKey(depth)
+	key := chess.generatePerftKey(depth, keys)
 	if val, ok := tt.Probe(key); ok {
 		return val.count
 	}
@@ -74,7 +74,7 @@ func (chess *Chess) Perft(depth int, tt TranspositionTable[PerftEntry]) int {
 	for _, move := range chess.MoveGeneration() {
 		clone := chess.Clone()
 		clone.MakeMove(move)
-		count += clone.Perft(depth-1, tt)
+		count += clone.Perft(depth-1, tt, keys)
 	}
 
 	// Store result in transposition table
@@ -85,7 +85,7 @@ func (chess *Chess) Perft(depth int, tt TranspositionTable[PerftEntry]) int {
 
 // DividePerft returns the perft result split by root move, together with the
 // total node count.
-func (chess *Chess) DividePerft(depth int) (map[string]int, int) {
+func (chess *Chess) DividePerft(depth int, keys []int64) (map[string]int, int) {
 	if depth <= 0 {
 		return nil, 1
 	}
@@ -96,7 +96,7 @@ func (chess *Chess) DividePerft(depth int) (map[string]int, int) {
 	for _, move := range chess.MoveGeneration() {
 		clone := chess.Clone()
 		clone.MakeMove(move)
-		count := clone.Perft(depth-1, NewPerftTranspositionTable(20))
+		count := clone.Perft(depth-1, NewPerftTranspositionTable(20), keys)
 		total += count
 		results[move.String()] = count
 	}
@@ -106,9 +106,9 @@ func (chess *Chess) DividePerft(depth int) (map[string]int, int) {
 
 // FastPerft returns the divide perft result using one goroutine per root move
 // when the tree is large enough to justify it.
-func (chess *Chess) FastPerft(depth int) (map[string]int, int) {
+func (chess *Chess) FastPerft(depth int, keys []int64) (map[string]int, int) {
 	if depth <= 3 {
-		return chess.DividePerft(depth)
+		return chess.DividePerft(depth, keys)
 	}
 
 	var (
@@ -127,7 +127,7 @@ func (chess *Chess) FastPerft(depth int) (map[string]int, int) {
 			tt := NewPerftTranspositionTable(19)
 			clone := chess.Clone()
 			clone.MakeMove(move)
-			count := clone.Perft(depth-1, tt)
+			count := clone.Perft(depth-1, tt, keys)
 
 			mutex.Lock()
 			result[move.String()] = count

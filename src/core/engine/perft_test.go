@@ -1,14 +1,20 @@
 package engine_test
 
 import (
+	"math/rand"
 	"os"
 	"testing"
 
 	"serina/src/core/engine"
 )
 
+var keys = make([]int64, engine.KeySize)
+
 func TestMain(m *testing.M) {
-	engine.NewChess().InitKeys()
+	for i := range engine.KeySize {
+		keys[i] = rand.Int63()
+	}
+
 	os.Exit(m.Run())
 }
 
@@ -57,7 +63,7 @@ func TestChess_Perft(t *testing.T) {
 				t.Fatalf("Perft() failed: cannot construct chess: invalid FEN (error = %v)", err)
 			}
 
-			got := chess.Perft(tt.depth, tt.tt)
+			got := chess.Perft(tt.depth, tt.tt, keys)
 			if tt.want != got {
 				t.Errorf("Perft() = %v, want %v", got, tt.want)
 			}

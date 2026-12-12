@@ -2,21 +2,11 @@ package engine
 
 import (
 	"math/bits"
-	"math/rand"
 )
-
-var keys = make([]int64, KeySize)
-
-// InitKeys init the keys used for transposition table
-func (chess *Chess) InitKeys() {
-	for i := range KeySize {
-		keys[i] = rand.Int63()
-	}
-}
 
 // hash generate a transposition table key using the curent chess state
 // (bitboards, side to move, castling, en passant) with Zobrist hashing
-func (chess *Chess) hash() int64 {
+func (chess *Chess) hash(keys []int64) int64 {
 	var result int64
 
 	for i := WhitePawn; i <= BlackKing; i++ {
