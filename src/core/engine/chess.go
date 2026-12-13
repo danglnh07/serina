@@ -186,3 +186,58 @@ func (chess *Chess) IsChecked() bool {
 		return chess.isBlackKingChecked()
 	}
 }
+
+// IsCheckmate return true true if the current side to move is checkmate
+func (chess *Chess) IsCheckmate() bool {
+	// The IsCheck call should be called first to avoid move generation
+	return chess.IsChecked() && len(chess.MoveGeneration()) == 0
+}
+
+// IsStalemate return true if the current side to move is stalemate
+func (chess *Chess) IsStalemate() bool {
+	// The IsCheck call should be called first to avoid move generation
+	return !chess.IsChecked() && len(chess.MoveGeneration()) == 0
+}
+
+// FiftyMoveRule return true if the 50-moves rule is true
+func (chess *Chess) FiftyMoveRule() bool {
+	return chess.Halfmove >= 100
+}
+
+// ThreeFoldRepetition checks if the current state leads to 3-folds repetition
+// This assumes that the current state has already been included
+// in the history
+func (chess *Chess) ThreeFoldRepetition(history []int64, keys []int64) bool {
+	if len(history) == 0 {
+		return false
+	}
+	current := chess.hash(keys)
+	count := 0
+
+	// Since a half move can only increase when a capture happen, or pawn move; and
+	// both these moves make the state irreversible (capture pieces cannot return to
+	// a board, and pawn can only advance, not backward), so repetition can only
+	// happen in the halfmove interval. Since repetition also count side to move,
+	// we jump 2 steps in the history
+	for i, back := len(history)-1, 0; i >= 0 && back <= chess.Halfmove; i, back = i-2, back+2 {
+		if history[i] == current {
+			count++
+			if count >= 3 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsTerminal return true if game over (either side to move is win/lose/draw)
+func (chess *Chess) IsTerminal(history []int64, keys []int64) bool {
+	// Since terminal only return bool, check for no move is more efficient
+	// than calling chess.IsCheckmate() || chess.IsStalemate() (which can result
+	// in to 2 calls for move generation)
+	if len(chess.MoveGeneration()) == 0 {
+		return true
+	}
+
+	return chess.FiftyMoveRule() || chess.ThreeFoldRepetition(history, keys)
+}
