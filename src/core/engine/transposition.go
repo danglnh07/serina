@@ -4,6 +4,13 @@ import (
 	"math/bits"
 )
 
+// StateHash returns the Zobrist hash of the current position. It covers the
+// bitboards, side to move, castling rights and en passant target, but not the
+// move counters, so it is suitable for repetition detection.
+func (chess *Chess) StateHash(keys []int64) int64 {
+	return chess.hash(keys)
+}
+
 // hash generate a transposition table key using the curent chess state
 // (bitboards, side to move, castling, en passant) with Zobrist hashing
 func (chess *Chess) hash(keys []int64) int64 {

@@ -1,7 +1,10 @@
+build:
+	go build -o serina .
+
 test:
 	go test ./...
 
 test-verbose:
 	go test ./... -v
 
-.PHONY: test test-verbose
+.PHONY: build test test-verbose

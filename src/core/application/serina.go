@@ -12,18 +12,18 @@ type Serina struct {
 	History []int64
 }
 
-func InitSerina(fen string) *Serina {
+// NewSerina creates a Serina for fen with a fresh set of Zobrist keys.
+func NewSerina(fen string) (*Serina, error) {
 	// Import fen to chess
 	chess := engine.NewChess()
 	if err := chess.FEN(fen); err != nil {
-		LOGGER.Error("failed to import FEN string", "error", err)
-		return nil
+		return nil, err
 	}
 
 	serina := &Serina{
 		Chess:   chess,
 		Keys:    make([]int64, engine.KeySize),
-		History: make([]int64, 256),
+		History: make([]int64, 0, 256),
 	}
 
 	// Init Keys
@@ -31,5 +31,16 @@ func InitSerina(fen string) *Serina {
 		serina.Keys[i] = rand.Int63()
 	}
 
+	return serina, nil
+}
+
+// InitSerina creates a Serina for fen and logs the error when the FEN is
+// invalid.
+func InitSerina(fen string) *Serina {
+	serina, err := NewSerina(fen)
+	if err != nil {
+		LOGGER.Error("failed to import FEN string", "error", err)
+		return nil
+	}
 	return serina
 }
