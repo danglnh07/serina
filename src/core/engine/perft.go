@@ -4,7 +4,7 @@ import "sync"
 
 // generatePerftKey generate the transposition table key using Zobrist hashing
 func (chess *Chess) generatePerftKey(depth int, keys []int64) int64 {
-	return keys[802+depth] ^ chess.hash(keys)
+	return keys[803+depth] ^ chess.hash(keys)
 }
 
 // PerftEntry is the transposition table entry
