@@ -147,5 +147,119 @@ const MaximumDepthSupported = 30
 // KeySize is the size of the keys array that holds the pseudo-random
 // numbers used for transposition table. The number 802 is calculated by
 //
-// 12 x 64 piece-square pair + 2 side-to-move + 16 castling + 16 enpassant target
-const KeySize = 802 + MaximumDepthSupported
+// 12 x 64 piece-square pair + 2 side-to-move + 16 castling + 16 enpassant target + 1 halfmove
+const KeySize = 803 + MaximumDepthSupported
+
+var (
+	// Material value of each piece type (centipawn)
+	material = map[int]int{
+		WhitePawn:   100,
+		WhiteRook:   500,
+		WhiteKnight: 320,
+		WhiteBishop: 330,
+		WhiteQueen:  900,
+		WhiteKing:   20000,
+	}
+
+	// Piece-square value (https://www.chessprogramming.org/Simplified_Evaluation_Function)
+	pieceSquareTable = [6][]int{
+		WhitePawn: {
+			0, 0, 0, 0, 0, 0, 0, 0,
+			50, 50, 50, 50, 50, 50, 50, 50,
+			10, 10, 20, 30, 30, 20, 10, 10,
+			5, 5, 10, 25, 25, 10, 5, 5,
+			0, 0, 0, 20, 20, 0, 0, 0,
+			5, -5, -10, 0, 0, -10, -5, 5,
+			5, 10, 10, -20, -20, 10, 10, 5,
+			0, 0, 0, 0, 0, 0, 0, 0,
+		},
+
+		WhiteRook: {
+			0, 0, 0, 0, 0, 0, 0, 0,
+			5, 10, 10, 10, 10, 10, 10, 5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			-5, 0, 0, 0, 0, 0, 0, -5,
+			0, 0, 0, 5, 5, 0, 0, 0,
+		},
+
+		WhiteKnight: {
+			-50, -40, -30, -30, -30, -30, -40, -50,
+			-40, -20, 0, 0, 0, 0, -20, -40,
+			-30, 0, 10, 15, 15, 10, 0, -30,
+			-30, 5, 15, 20, 20, 15, 5, -30,
+			-30, 0, 15, 20, 20, 15, 0, -30,
+			-30, 5, 10, 15, 15, 10, 5, -30,
+			-40, -20, 0, 5, 5, 0, -20, -40,
+			-50, -40, -30, -30, -30, -30, -40, -50,
+		},
+
+		WhiteBishop: {
+			-20, -10, -10, -10, -10, -10, -10, -20,
+			-10, 0, 0, 0, 0, 0, 0, -10,
+			-10, 0, 5, 10, 10, 5, 0, -10,
+			-10, 5, 5, 10, 10, 5, 5, -10,
+			-10, 0, 10, 10, 10, 10, 0, -10,
+			-10, 10, 10, 10, 10, 10, 10, -10,
+			-10, 5, 0, 0, 0, 0, 5, -10,
+			-20, -10, -10, -10, -10, -10, -10, -20,
+		},
+
+		WhiteQueen: {
+			-20, -10, -10, -5, -5, -10, -10, -20,
+			-10, 0, 0, 0, 0, 0, 0, -10,
+			-10, 0, 5, 5, 5, 5, 0, -10,
+			-5, 0, 5, 5, 5, 5, 0, -5,
+			0, 0, 5, 5, 5, 5, 0, -5,
+			-10, 5, 5, 5, 5, 5, 0, -10,
+			-10, 0, 5, 0, 0, 0, 0, -10,
+			-20, -10, -10, -5, -5, -10, -10, -20,
+		},
+
+		WhiteKing: {
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-30, -40, -40, -50, -50, -40, -40, -30,
+			-20, -30, -30, -40, -40, -30, -30, -20,
+			-10, -20, -20, -20, -20, -20, -20, -10,
+			20, 20, 0, 0, 0, 0, 20, 20,
+			20, 30, 10, 0, 0, 10, 30, 20,
+		},
+	}
+)
+
+const (
+	// Mate is the score of a checkmate at ply 0. Mate scores are adjusted by
+	// the ply at which the mate occurs, so a mate found sooner is always
+	// preferred. It is deliberately smaller than Infinity so that negating a
+	// mate score and adding/subtracting a ply cannot overflow an int.
+	Mate = 30_000
+
+	// Infinity is larger than any evaluation or mate score. It is used as the
+	// initial alpha-beta window. We don't use the actual max int value to avoid
+	// any overflow issues.
+	Infinity = 31_000
+
+	// MateThreshold is the boundary between normal evaluations and mate
+	// scores. Normal evaluations are material and piece-square values in
+	// centipawns, so even a huge material advantage stays far below it. Mate
+	// scores are Mate-distance or -Mate+distance, so every mate inside
+	// MaximumDepthSupported lies above it:
+	//
+	//   normal evaluations  <  MateThreshold  <  Mate-MaximumDepthSupported  <=  Mate
+	//   (e.g. +1_500)          (29_000)          (29_970 ... 30_000)            (30_000)
+	//
+	// The threshold lets the engine tell the two kinds of score apart without
+	// knowing the search depth:
+	//   - ttStorageScore/ttSearchScore add or subtract the ply only for mate
+	//     scores, so a mate stored at one ply is still correct when the same
+	//     position is reached at another ply.
+	//   - The UCI layer reports "score mate" instead of "score cp".
+	//
+	// The 1_000 margin is much wider than any reachable mate distance, so a
+	// real evaluation can never be mistaken for a mate score.
+	MateThreshold = Mate - 1_000
+)
