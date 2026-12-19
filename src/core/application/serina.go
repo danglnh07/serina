@@ -39,7 +39,7 @@ func NewSerina(fen string) (*Serina, error) {
 func InitSerina(fen string) *Serina {
 	serina, err := NewSerina(fen)
 	if err != nil {
-		LOGGER.Error("failed to import FEN string", "error", err)
+		logger.Error("failed to import FEN string", "error", err)
 		return nil
 	}
 	return serina
