@@ -90,3 +90,33 @@ used in this project follow them
     since it's really rare for enpassant to happen, we can just use the
     move - check - undo strategy. Again, this is not good, performance-wise, but
     it's acceptable
+
+## Testing
+
+The engine speaks UCI, so any match runner can drive it. The repository ships
+two convenience scripts built on `cutechess-cli` and Stockfish:
+
+```bash
+make elo          # gauntlet vs Stockfish at 1320/1600/1900, 200 games each
+make elo-quick    # same, 30 rounds per opponent (fast sanity check)
+make sprt BASE=/tmp/opencode/serina-baseline
+```
+
+`make elo` plays one two-engine match per anchor, writes the PGN to
+`results/gauntlet-<timestamp>.pgn`, and prints an Elo estimate anchored to
+Stockfish's `UCI_Elo`. Override the defaults from the command line:
+
+```bash
+make elo ROUNDS=200 TC=10+0.1 ANCHORS="1600 1900 2200"
+```
+
+Requirements: `cutechess-cli` (or `cutechess-cli.AppImage` in the repository
+root; the scripts add the `cli` argument automatically) and Stockfish
+(`sudo apt install stockfish`). `scripts/elo.sh` and `scripts/sprt.sh` can also
+be run directly; their environment variables are documented at the top of each
+file, and the opening book is `scripts/openings.epd`.
+
+A saturated score (0% or 100% against every anchor) makes the report print a
+bound such as `below 1320 elo` instead of a fake number. Stockfish's `UCI_Elo`
+cannot go below 1320, so a weaker engine needs a longer time control (or a
+different opponent pool) before a number can be estimated.
