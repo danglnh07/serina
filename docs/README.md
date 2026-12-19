@@ -21,12 +21,13 @@ used in this project follow them
    - Anti-diagonal: 7 - (index DIV 8 - index MOD 8)
 6. Hyperbola Quintessence: used for calculate ray attack for sliding pieces (SPs)
    (rooks, bishops, queens). The formula is:
-   rayline = (o AND mask - 2\*r) XOR (o' - 2\*r')'
 
-   o = occupation bitboard
-   r = 0x1 << square index
-   o' = reverse(o)
-   r' = reverse(r)
+   $rayline = (o AND mask - 2\*r) XOR (o' - 2\*r')'$
+
+   o = occupation bitboard \
+   r = 0x1 << square index \
+   o' = reverse(o) \
+   r' = reverse(r) \
    mask = directional bitmask
 
 7. Attack bitboard is bitboard that masks all the destination that piece(s) can
@@ -99,7 +100,7 @@ two convenience scripts built on `cutechess-cli` and Stockfish:
 ```bash
 make elo          # gauntlet vs Stockfish at 1320/1600/1900, 200 games each
 make elo-quick    # same, 30 rounds per opponent (fast sanity check)
-make sprt BASE=/tmp/opencode/serina-baseline
+make sprt BASE=/path/to/baseline-binary
 ```
 
 `make elo` plays one two-engine match per anchor, writes the PGN to
