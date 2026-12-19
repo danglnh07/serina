@@ -29,4 +29,7 @@ sprt: build
 	@if [ -z "$(BASE)" ]; then echo "usage: make sprt BASE=/path/to/baseline-binary" >&2; exit 1; fi
 	BASE=$(BASE) ENGINE=$(BINARY) ROUNDS=$(SPRT_ROUNDS) TC=$(SPRT_TC) ./scripts/sprt.sh
 
-.PHONY: build test test-verbose elo elo-quick sprt
+web: build
+	./$(BINARY) web
+
+.PHONY: build test test-verbose elo elo-quick sprt web

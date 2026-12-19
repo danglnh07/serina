@@ -120,3 +120,42 @@ A saturated score (0% or 100% against every anchor) makes the report print a
 bound such as `below 1320 elo` instead of a fake number. Stockfish's `UCI_Elo`
 cannot go below 1320, so a weaker engine needs a longer time control (or a
 different opponent pool) before a number can be estimated.
+
+## Web UI
+
+The engine also serves a small web UI built with Go templates, HTMX and
+Bootstrap 5. Start it with:
+
+```bash
+make web          # builds ./serina and runs ./serina web
+# or
+./serina web
+```
+
+The server listens on `http://localhost:8000` and provides three pages from the
+shared navbar:
+
+- `/perft` — render a FEN and run `FastPerft` with a divide table.
+- `/play` — play White or Black against the engine. Games are persisted in
+  `localStorage`; use the clear-local-storage button to reset.
+- `/development` — convert between a `uint64` and highlighted squares, toggle
+  bits, shift in each direction and flip the board horizontally.
+
+Each page has a template/HTMX endpoint and a JSON API endpoint:
+
+| Feature     | JSON API                                                                   | Template / HTMX                                                     |
+| ----------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Perft       | `POST /api/v1/perft`                                                       | `POST /perft/board`, `POST /perft/run`                              |
+| Play        | `POST /api/v1/play/new`, `/move`, `/player-move`, `/engine-move`, `/state` | `POST /play/new`, `/move`, `/player-move`, `/engine-move`, `/state` |
+| Development | `POST /api/v1/development`                                                 | `POST /development/board`                                           |
+
+The browser play UI applies the player's move immediately through
+`/play/player-move`, shows the engine thinking state, then requests
+`/play/engine-move` and slides the moved piece into place. The combined
+`/play/move` and `/api/v1/play/move` endpoints remain available.
+
+Each play game can set `engineTimeMs` (engine search budget per move,
+`50`–`10000` ms, default `700`) and `maxDepth` (`1`–`30`, default `8`) when the
+game starts. The settings are returned in play responses as `data-engine-time-ms`
+and `data-max-depth`, persisted in `localStorage` with the game, and sent on
+subsequent requests. Requests that omit them use the defaults.

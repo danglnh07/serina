@@ -1,0 +1,12 @@
+{{define "development_page"}}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Bitboard development tool</h1>
+    <p class="text-secondary mb-0">Convert between an unsigned 64-bit integer and highlighted squares, shift along each direction and flip horizontally.</p>
+  </div>
+</div>
+
+<div id="dev-panel">
+  {{template "dev_panel" .}}
+</div>
+{{end}}
