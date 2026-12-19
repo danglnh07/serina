@@ -263,3 +263,28 @@ const (
 	// real evaluation can never be mistaken for a mate score.
 	MateThreshold = Mate - 1_000
 )
+
+const (
+	// maxOrderPly bounds the per-ply buffers used for move ordering. It covers
+	// the 64-ply depth limit of the UCI layer with one ply of headroom.
+	maxOrderPly = 65
+
+	// maxOrderMoves bounds the per-ply ordering buffer. 218 is the largest
+	// number of legal moves in any chess position.
+	maxOrderMoves = 220
+
+	// Move ordering scores. They only affect the order in which moves are
+	// searched, never which moves are searched or the final score. A beta
+	// cutoff on an earlier move prunes more of the tree, so the categories
+	// below are ordered by how likely a move is to be best.
+	//
+	// The gaps between categories are wide enough for the tie-break scores
+	// inside a category to stay below the next category.
+	orderTTMove       = 1_000_000
+	orderPromotion    = 800_000 // plus 10 * promoted piece value
+	orderCapture      = 600_000 // plus MVV-LVA
+	orderKillerFirst  = 400_000
+	orderKillerSecond = 399_000
+	orderCastle       = 50_000
+	orderHistoryMax   = 300_000 // history is capped below the killers
+)

@@ -144,6 +144,22 @@ type SearchResult struct {
 type searchState struct {
 	stop  func() bool
 	nodes int64
+
+	// killers holds the quiet moves that most recently caused a beta cutoff
+	// at each ply. They are tried early because a move that refuted one
+	// sibling often refutes its siblings as well.
+	killers [maxOrderPly][2]Move
+
+	// history scores quiet moves that caused a cutoff, indexed by side, from
+	// and to square. It is a long-lived heuristic: unlike killers it survives
+	// across plies and keeps a rough ranking of quiet moves that are usually
+	// good.
+	history [2][64][64]int
+
+	// scores is the per-ply scratch buffer used to order the moves of one
+	// node. Every ply has its own buffer because the moves of a node must stay
+	// ordered while its children are searched.
+	scores [maxOrderPly][maxOrderMoves]int
 }
 
 // Search searches the current position to depth and returns the score from the
@@ -162,7 +178,7 @@ type searchState struct {
 // draws are path-dependent, so a score computed along one path can, in rare
 // cases, be reused along another path where that repetition is not available.
 func (chess *Chess) Search(depth int, history []int64, keys []int64, tt TranspositionTable[Node]) (int, Move) {
-	score, move, _ := chess.negamax(depth, 0, -Infinity, Infinity, history, keys, tt, nil)
+	score, move, _ := chess.negamax(depth, 0, -Infinity, Infinity, history, keys, tt, &searchState{})
 	return score, move
 }
 
@@ -183,7 +199,7 @@ func (chess *Chess) SearchWithOptions(depth int, history []int64, keys []int64, 
 // Negamax is the recursive alpha-beta search. ply is the distance from the
 // root and is used to score mates: a mate found sooner is better.
 func (chess *Chess) Negamax(depth, ply, alpha, beta int, history []int64, keys []int64, tt TranspositionTable[Node]) (int, Move) {
-	score, move, _ := chess.negamax(depth, ply, alpha, beta, history, keys, tt, nil)
+	score, move, _ := chess.negamax(depth, ply, alpha, beta, history, keys, tt, &searchState{})
 	return score, move
 }
 
@@ -268,9 +284,19 @@ func (chess *Chess) negamax(depth, ply, alpha, beta int, history []int64, keys [
 		return score, Move{}, true
 	}
 
-	// Search the move suggested by the table first. If the entry came from a
-	// different position due to a key collision, the move will not be found.
-	if ttMove != (Move{}) {
+	// Score the moves once, then pick the best remaining move on demand. A
+	// cutoff usually happens after one or two moves, so ordering lazily avoids
+	// paying for a full sort at every node. The TT move is always first. When
+	// the per-ply buffers are unavailable (ply beyond maxOrderPly, or more
+	// moves than the buffer holds) only the TT move is moved to the front, so
+	// ordering degrades gracefully instead of failing.
+	var scores []int
+	if state != nil && ply >= 0 && ply < maxOrderPly && len(moves) <= maxOrderMoves {
+		scores = state.scores[ply][:len(moves)]
+		for i, move := range moves {
+			scores[i] = chess.moveOrderScore(move, ttMove, state, ply)
+		}
+	} else if ttMove != (Move{}) {
 		for i, move := range moves {
 			if move == ttMove {
 				moves[0], moves[i] = moves[i], moves[0]
@@ -283,7 +309,24 @@ func (chess *Chess) negamax(depth, ply, alpha, beta int, history []int64, keys [
 	bestScore := -Infinity
 	var bestMove Move
 
-	for _, move := range moves {
+	for i := range moves {
+		// Select the best remaining move. Swapping it into position i keeps the
+		// searched prefix intact and only scans the unsearched tail, so a move
+		// that cuts off immediately costs one scan of the tail.
+		if scores != nil {
+			best := i
+			for j := i + 1; j < len(moves); j++ {
+				if scores[j] > scores[best] {
+					best = j
+				}
+			}
+			if best != i {
+				moves[i], moves[best] = moves[best], moves[i]
+				scores[i], scores[best] = scores[best], scores[i]
+			}
+		}
+
+		move := moves[i]
 		child := chess.Clone()
 		child.MakeMove(move)
 
@@ -303,6 +346,7 @@ func (chess *Chess) negamax(depth, ply, alpha, beta int, history []int64, keys [
 			alpha = score
 		}
 		if alpha >= beta {
+			state.recordCutoff(chess, move, depth, ply)
 			break
 		}
 	}
@@ -319,4 +363,35 @@ func (chess *Chess) negamax(depth, ply, alpha, beta int, history []int64, keys [
 	storeSearchEntry(tt, key, bestMove, bestScore, depth, ply, bound)
 
 	return bestScore, bestMove, true
+}
+
+// recordCutoff updates the killer and history heuristics after a beta cutoff.
+// Captures and promotions are not stored: their ordering already comes from
+// material, and mixing them into the quiet-move heuristics would drown out the
+// quiet moves these tables are meant to rank.
+func (state *searchState) recordCutoff(chess *Chess, move Move, depth, ply int) {
+	if state == nil || !chess.isQuietMove(move) {
+		return
+	}
+
+	if ply >= 0 && ply < maxOrderPly && move != (Move{}) {
+		if state.killers[ply][0] != move {
+			state.killers[ply][1] = state.killers[ply][0]
+			state.killers[ply][0] = move
+		}
+	}
+
+	if move.FromIndex < 0 || move.FromIndex >= 64 || move.ToIndex < 0 || move.ToIndex >= 64 {
+		return
+	}
+
+	side := 0
+	if move.FromBoard >= BlackPawn {
+		side = 1
+	}
+	history := &state.history[side][move.FromIndex][move.ToIndex]
+	*history += depth * depth
+	if *history > orderHistoryMax {
+		*history = orderHistoryMax
+	}
 }
