@@ -257,62 +257,144 @@ func TestHashBitsFromMB(t *testing.T) {
 	}
 }
 
-func TestTimeBudget(t *testing.T) {
+func TestTimeAllocation(t *testing.T) {
 	uci := &uciEngine{moveOverhead: 30 * time.Millisecond}
 
-	tests := []struct {
-		name       string
-		limits     goLimits
-		sideToMove int
-		want       time.Duration
-	}{
-		{
-			name:   "Infinite",
-			limits: goLimits{infinite: true},
-			want:   0,
-		},
-		{
-			name:   "MoveTime",
-			limits: goLimits{movetime: time.Second},
-			want:   970 * time.Millisecond,
-		},
-		{
-			name:   "MoveTimeShorterThanOverhead",
-			limits: goLimits{movetime: 10 * time.Millisecond},
-			want:   time.Millisecond,
-		},
-		{
-			name:       "WhiteClock",
-			limits:     goLimits{wtime: 3 * time.Second, btime: 10 * time.Second, winc: 100 * time.Millisecond, binc: 500 * time.Millisecond},
-			sideToMove: engine.White,
-			want:       120 * time.Millisecond,
-		},
-		{
-			name:       "BlackClock",
-			limits:     goLimits{wtime: 10 * time.Second, btime: 3 * time.Second, winc: 500 * time.Millisecond, binc: 100 * time.Millisecond},
-			sideToMove: engine.Black,
-			want:       120 * time.Millisecond,
-		},
-		{
-			name:       "ClampedToRemaining",
-			limits:     goLimits{wtime: 100 * time.Millisecond, movestogo: 10, winc: 500 * time.Millisecond},
-			sideToMove: engine.White,
-			want:       70 * time.Millisecond,
-		},
-		{
-			name:       "NoClock",
-			limits:     goLimits{},
-			sideToMove: engine.White,
-			want:       0,
-		},
-	}
+	t.Run("Infinite", func(t *testing.T) {
+		got := uci.timeAllocation(goLimits{infinite: true}, engine.White)
+		if got != (timeAllocation{}) {
+			t.Fatalf("infinite allocation = %+v, want zero", got)
+		}
+	})
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := uci.timeBudget(tt.limits, tt.sideToMove); got != tt.want {
-				t.Errorf("timeBudget(%+v, %d) = %v, want %v", tt.limits, tt.sideToMove, got, tt.want)
+	t.Run("MoveTime", func(t *testing.T) {
+		got := uci.timeAllocation(goLimits{movetime: time.Second}, engine.White)
+		want := timeAllocation{soft: 970 * time.Millisecond, hard: 970 * time.Millisecond}
+		if got != want {
+			t.Fatalf("movetime allocation = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("MoveTimeShorterThanOverhead", func(t *testing.T) {
+		got := uci.timeAllocation(goLimits{movetime: 10 * time.Millisecond}, engine.White)
+		want := timeAllocation{soft: time.Millisecond, hard: time.Millisecond}
+		if got != want {
+			t.Fatalf("short movetime allocation = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("NoClock", func(t *testing.T) {
+		got := uci.timeAllocation(goLimits{}, engine.White)
+		if got != (timeAllocation{}) {
+			t.Fatalf("clockless allocation = %+v, want zero", got)
+		}
+	})
+
+	t.Run("SideToMoveSelectsClock", func(t *testing.T) {
+		limits := goLimits{wtime: 10 * time.Second, btime: time.Second}
+		white := uci.timeAllocation(limits, engine.White)
+		black := uci.timeAllocation(limits, engine.Black)
+		if black.hard >= white.hard {
+			t.Fatalf("black hard = %v, white hard = %v; want black to use the smaller clock",
+				black.hard, white.hard)
+		}
+	})
+
+	// The previous formula spent 13ms on the first move of a 1+0.02 game,
+	// which was only enough for depth 2-3. Keep a regression test for it.
+	t.Run("FastTimeControl", func(t *testing.T) {
+		limits := goLimits{
+			wtime: time.Second, btime: time.Second,
+			winc: 20 * time.Millisecond, binc: 20 * time.Millisecond,
+		}
+		got := uci.timeAllocation(limits, engine.White)
+		if got.soft < 30*time.Millisecond {
+			t.Errorf("soft = %v, want at least 30ms", got.soft)
+		}
+		if got.hard < 30*time.Millisecond {
+			t.Errorf("hard = %v, want at least 30ms", got.hard)
+		}
+		// The budget must stay sustainable: remaining/30 + 3/4 of the
+		// increment is well under 10% of a one second clock.
+		if got.hard > 100*time.Millisecond {
+			t.Errorf("hard = %v, want at most 100ms", got.hard)
+		}
+		if got.soft > got.hard {
+			t.Errorf("soft = %v, hard = %v; want soft <= hard", got.soft, got.hard)
+		}
+	})
+
+	t.Run("MovesToGo", func(t *testing.T) {
+		withMovesToGo := uci.timeAllocation(goLimits{wtime: 3 * time.Second, movestogo: 5}, engine.White)
+		byDefault := uci.timeAllocation(goLimits{wtime: 3 * time.Second}, engine.White)
+		if withMovesToGo.soft <= byDefault.soft {
+			t.Fatalf("soft with movestogo = %v, default = %v; want movestogo to spend more",
+				withMovesToGo.soft, byDefault.soft)
+		}
+		if withMovesToGo.hard > 3*time.Second-uci.moveOverhead {
+			t.Errorf("hard = %v, want at most %v", withMovesToGo.hard, 3*time.Second-uci.moveOverhead)
+		}
+	})
+
+	t.Run("Emergency", func(t *testing.T) {
+		got := uci.timeAllocation(goLimits{wtime: 20 * time.Millisecond}, engine.White)
+		if got.hard <= 0 || got.hard > 20*time.Millisecond {
+			t.Fatalf("emergency hard = %v, want in (0, 20ms]", got.hard)
+		}
+		if got.soft > got.hard {
+			t.Fatalf("emergency soft = %v, hard = %v; want soft <= hard", got.soft, got.hard)
+		}
+	})
+}
+
+// TestTimeAllocationInvariants checks the properties the allocator must keep
+// for any clock, so that a formula change cannot silently start flagging games.
+func TestTimeAllocationInvariants(t *testing.T) {
+	uci := &uciEngine{moveOverhead: 30 * time.Millisecond}
+
+	clocks := []time.Duration{
+		0,
+		time.Millisecond,
+		50 * time.Millisecond,
+		100 * time.Millisecond,
+		time.Second,
+		10 * time.Second,
+		5 * time.Minute,
+	}
+	increments := []time.Duration{0, 10 * time.Millisecond, time.Second}
+	movesToGoValues := []int{0, 1, 5, 30, 100}
+
+	for _, clock := range clocks {
+		for _, increment := range increments {
+			for _, movesToGo := range movesToGoValues {
+				limits := goLimits{
+					wtime: clock, btime: clock,
+					winc: increment, binc: increment,
+					movestogo: movesToGo,
+				}
+				got := uci.timeAllocation(limits, engine.White)
+				name := fmt.Sprintf("clock=%v increment=%v movestogo=%d", clock, increment, movesToGo)
+
+				if clock <= 0 {
+					if got != (timeAllocation{}) {
+						t.Fatalf("%s: allocation = %+v, want zero", name, got)
+					}
+					continue
+				}
+				if got.hard <= 0 {
+					t.Fatalf("%s: hard = %v, want positive", name, got.hard)
+				}
+				if got.soft <= 0 || got.soft > got.hard {
+					t.Fatalf("%s: soft = %v, hard = %v; want 0 < soft <= hard", name, got.soft, got.hard)
+				}
+
+				// Outside the emergency branch the engine must leave the move
+				// overhead on the clock.
+				if clock > 2*uci.moveOverhead && got.hard > clock-uci.moveOverhead {
+					t.Fatalf("%s: hard = %v, want at most %v", name, got.hard, clock-uci.moveOverhead)
+				}
 			}
-		})
+		}
 	}
 }
 

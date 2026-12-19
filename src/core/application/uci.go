@@ -35,6 +35,10 @@ const (
 	// defaultMoveOverhead is reserved from the clock for communication and
 	// scheduling.
 	defaultMoveOverhead = 30 * time.Millisecond
+
+	// defaultMovesToGo is the number of moves assumed to be left when the GUI
+	// does not send "movestogo". It only affects sudden-death time controls.
+	defaultMovesToGo = 30
 )
 
 // RunUCI speaks the Universal Chess Interface on r and w until the GUI sends
@@ -348,7 +352,8 @@ func (e *uciEngine) stopSearch() {
 
 // search runs iterative deepening and prints the final best move. An iteration
 // that is interrupted is discarded; the best move from the last completed
-// iteration is kept.
+// iteration is kept. timeAllocation decides when to stop starting iterations
+// (soft) and when to abort the running one (hard).
 func (e *uciEngine) search(
 	chess *engine.Chess,
 	history []int64,
@@ -358,9 +363,10 @@ func (e *uciEngine) search(
 ) {
 	start := time.Now()
 
-	var deadline time.Time
-	if budget := e.timeBudget(limits, chess.SideToMove); budget > 0 {
-		deadline = start.Add(budget)
+	allocation := e.timeAllocation(limits, chess.SideToMove)
+	var hardDeadline time.Time
+	if allocation.hard > 0 {
+		hardDeadline = start.Add(allocation.hard)
 	}
 
 	maxDepth := limits.depth
@@ -372,13 +378,14 @@ func (e *uciEngine) search(
 		if e.stop.Load() {
 			return true
 		}
-		return !deadline.IsZero() && time.Now().After(deadline)
+		return !hardDeadline.IsZero() && time.Now().After(hardDeadline)
 	}
 
 	var (
 		bestMove       engine.Move
 		completedDepth int
 		totalNodes     int64
+		lastIteration  time.Duration
 	)
 
 	for depth := 1; depth <= maxDepth; depth++ {
@@ -386,7 +393,18 @@ func (e *uciEngine) search(
 			break
 		}
 
+		// Do not start an iteration that is unlikely to finish inside the soft
+		// budget: each extra ply costs roughly 2-3 times the previous one, so
+		// twice the last iteration duration is a safe estimate. Without this
+		// check the engine would start iterations it cannot complete and throw
+		// away the work when the hard deadline hits.
+		if allocation.soft > 0 && time.Since(start)+2*lastIteration > allocation.soft {
+			break
+		}
+
+		iterationStart := time.Now()
 		result := chess.SearchWithOptions(depth, history, keys, tt, engine.SearchOptions{Stop: stop})
+		lastIteration = time.Since(iterationStart)
 		totalNodes += result.Nodes
 
 		if !result.Completed {
@@ -423,16 +441,30 @@ func (e *uciEngine) search(
 	e.writeLine("bestmove " + uciMoveString(bestMove))
 }
 
-// timeBudget returns how long the current move may take. A zero duration means
-// no time limit (search until stopped or until maxSearchDepth).
-func (e *uciEngine) timeBudget(limits goLimits, sideToMove int) time.Duration {
+// timeAllocation is the time budget for one move. The search stops starting
+// new iterations after soft and aborts the current iteration after hard.
+type timeAllocation struct {
+	soft time.Duration
+	hard time.Duration
+}
+
+// timeAllocation returns how long the current move may take. A zero allocation
+// means no time limit: search until stopped or until maxSearchDepth.
+//
+// The soft limit is the point where starting another iteration no longer pays
+// off; the hard limit is the absolute deadline for the running iteration.
+// The hard limit is the sustainable share of the clock rather than a multiple
+// of the soft one: in this search an extra ply can cost many times the previous
+// one, so a large overshoot allowance is almost always wasted on an iteration
+// that is discarded, and at fast time controls it drains the clock.
+func (e *uciEngine) timeAllocation(limits goLimits, sideToMove int) timeAllocation {
 	if limits.infinite {
-		return 0
+		return timeAllocation{}
 	}
 
 	if limits.movetime > 0 {
 		budget := max(limits.movetime-e.moveOverhead, time.Millisecond)
-		return budget
+		return timeAllocation{soft: budget, hard: budget}
 	}
 
 	var remaining, increment time.Duration
@@ -442,26 +474,43 @@ func (e *uciEngine) timeBudget(limits goLimits, sideToMove int) time.Duration {
 		remaining, increment = limits.btime, limits.binc
 	}
 	if remaining <= 0 {
-		return 0
+		return timeAllocation{}
+	}
+
+	// With less than a couple of overheads on the clock there is nothing to
+	// divide safely: use half of what is left so the move at least happens.
+	if emergency := max(2*e.moveOverhead, 10*time.Millisecond); remaining <= emergency {
+		hard := max(remaining/2, time.Millisecond)
+		return timeAllocation{soft: hard, hard: hard}
 	}
 
 	movesToGo := limits.movestogo
 	if movesToGo <= 0 {
-		movesToGo = 30
+		movesToGo = defaultMovesToGo
 	}
 
-	budget := remaining/time.Duration(movesToGo) + increment/2
-	budget -= e.moveOverhead
+	// Spending a full increment every move keeps the clock level, so most of it
+	// is safe to use. The division by movesToGo is the classic "optimum" split.
+	budget := remaining/time.Duration(movesToGo) + increment*3/4
+
+	// Never spend the whole clock in one move, and never return a zero deadline
+	// for a position that still has time left.
+	if limit := remaining - e.moveOverhead; budget > limit {
+		budget = limit
+	}
 	if budget < time.Millisecond {
 		budget = time.Millisecond
 	}
 
-	// Never spend the whole remaining clock in one move.
-	if maximum := remaining - e.moveOverhead; maximum > 0 && budget > maximum {
-		budget = maximum
+	// Start new iterations until most of the budget is used, but let the running
+	// iteration use all of it: that finishes iterations that are nearly done
+	// without turning the budget into an overshoot that the clock cannot pay for.
+	soft := budget * 9 / 10
+	if soft < time.Millisecond {
+		soft = budget
 	}
 
-	return budget
+	return timeAllocation{soft: soft, hard: budget}
 }
 
 func (e *uciEngine) writeInfo(depth, score int, nodes int64, elapsed time.Duration, move engine.Move) {
