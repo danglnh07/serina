@@ -7,6 +7,8 @@
 
   let playColor = "";
   let playMoves = [];
+  let playEngineTimeMs = 0;
+  let playMaxDepth = 0;
   let playLegal = {};
   let playTurn = "";
   let playGameOver = false;
@@ -39,6 +41,8 @@
     if (!area) {
       playColor = "";
       playMoves = [];
+      playEngineTimeMs = 0;
+      playMaxDepth = 0;
       playLegal = {};
       playTurn = "";
       playGameOver = false;
@@ -47,6 +51,8 @@
 
     playColor = area.dataset.color || "";
     playMoves = area.dataset.moves ? area.dataset.moves.split(",").filter(Boolean) : [];
+    playEngineTimeMs = positiveInt(area.dataset.engineTimeMs);
+    playMaxDepth = positiveInt(area.dataset.maxDepth);
     playTurn = area.dataset.turn || "";
     playGameOver = area.dataset.gameover === "true";
 
@@ -63,10 +69,23 @@
     return area;
   }
 
+  function positiveInt(raw) {
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+
+  function playConfigValues() {
+    const values = {};
+    if (playEngineTimeMs > 0) values.engineTimeMs = playEngineTimeMs;
+    if (playMaxDepth > 0) values.maxDepth = playMaxDepth;
+    return values;
+  }
+
   function savePlayState() {
     if (!playColor) return;
     try {
-      localStorage.setItem(PLAY_KEY, JSON.stringify({ color: playColor, moves: playMoves }));
+      const state = Object.assign({ color: playColor, moves: playMoves }, playConfigValues());
+      localStorage.setItem(PLAY_KEY, JSON.stringify(state));
     } catch (_) {
       // Local storage can be unavailable in private modes.
     }
@@ -135,11 +154,11 @@
     clearSelection();
 
     const request = htmx.ajax("POST", "/play/player-move", {
-      values: {
+      values: Object.assign({
         color: playColor,
         moves: playMoves.join(","),
         move: uci,
-      },
+      }, playConfigValues()),
       target: "#play-area",
       swap: "outerHTML",
     });
@@ -232,7 +251,7 @@
     invalidateEngine();
 
     const request = htmx.ajax("POST", "/play/new", {
-      values: { color: playColor },
+      values: Object.assign({ color: playColor }, playConfigValues()),
       target: "#play-area",
       swap: "outerHTML",
     });
@@ -420,6 +439,10 @@
     const body = new URLSearchParams();
     body.set("color", color);
     body.set("moves", moves);
+    const config = playConfigValues();
+    for (const [name, value] of Object.entries(config)) {
+      body.set(name, String(value));
+    }
 
     fetch("/play/engine-move", {
       method: "POST",
@@ -585,11 +608,14 @@
     playBusy = true;
     pendingSwapAnimate = false;
     invalidateEngine();
+    const values = {
+      color: saved.color,
+      moves: saved.moves.join(","),
+    };
+    if (positiveInt(saved.engineTimeMs) > 0) values.engineTimeMs = positiveInt(saved.engineTimeMs);
+    if (positiveInt(saved.maxDepth) > 0) values.maxDepth = positiveInt(saved.maxDepth);
     htmx.ajax("POST", "/play/state", {
-      values: {
-        color: saved.color,
-        moves: saved.moves.join(","),
-      },
+      values,
       target: "#play-area",
       swap: "outerHTML",
     });

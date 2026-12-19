@@ -7,14 +7,30 @@
   <div class="row g-4 align-items-center">
     <div class="col-lg-6">
       <h1 class="h3 mb-2">Play against Serina</h1>
-      <p class="text-secondary">Choose your side and play from the standard starting position. The engine replies automatically; your game is kept in local storage so it survives tab switches and reloads.</p>
+      <p class="text-secondary">Choose your side and engine settings, then play from the standard starting position. The engine replies automatically; your game is kept in local storage so it survives tab switches and reloads.</p>
       {{if .Error}}<div class="alert alert-danger">{{.Error}}</div>{{end}}
+      <div id="play-config" class="row g-3 mt-2">
+        <div class="col-sm-6">
+          <label for="play-engine-time" class="form-label small text-secondary">Engine time per move (ms)</label>
+          <input type="number" id="play-engine-time" name="engineTimeMs" class="form-control"
+                 min="{{.MinEngineTimeMs}}" max="{{.MaxEngineTimeMs}}" step="50"
+                 value="{{.EngineTimeMs}}" required>
+        </div>
+        <div class="col-sm-6">
+          <label for="play-max-depth" class="form-label small text-secondary">Max search depth</label>
+          <input type="number" id="play-max-depth" name="maxDepth" class="form-control"
+                 min="{{.MinDepth}}" max="{{.MaxDepthLimit}}" step="1"
+                 value="{{.MaxDepth}}" required>
+        </div>
+      </div>
       <div class="d-grid gap-2 d-sm-flex mt-3">
         <button type="button" class="btn btn-light btn-lg px-4"
                 hx-post="/play/new" hx-vals='{"color":"white"}'
+                hx-include="#play-config input"
                 hx-target="#play-area" hx-swap="outerHTML">Play as White</button>
         <button type="button" class="btn btn-dark btn-lg px-4 border"
                 hx-post="/play/new" hx-vals='{"color":"black"}'
+                hx-include="#play-config input"
                 hx-target="#play-area" hx-swap="outerHTML">Play as Black</button>
       </div>
       <button type="button" class="btn btn-outline-danger btn-sm mt-3" data-clear-storage>Clear local storage</button>
@@ -30,7 +46,8 @@
 {{define "play_area"}}
 <div id="play-area" data-color="{{.Color}}" data-moves="{{.MovesAttr}}" data-turn="{{.Turn}}"
      data-status="{{.Status}}" data-status-text="{{.StatusText}}" data-gameover="{{.GameOver}}"
-     data-thinking="{{.Thinking}}" data-last-from="{{.LastFrom}}" data-last-to="{{.LastTo}}">
+     data-thinking="{{.Thinking}}" data-last-from="{{.LastFrom}}" data-last-to="{{.LastTo}}"
+     data-engine-time-ms="{{.EngineTimeMs}}" data-max-depth="{{.MaxDepth}}">
   <script type="application/json" class="play-legal">{{.LegalJSON}}</script>
   <div class="row g-4">
     <div class="col-lg-7">
@@ -43,7 +60,7 @@
           <span id="play-status-text">{{.StatusText}}</span>
           <button type="button" id="engine-retry" class="btn btn-sm btn-warning d-none" data-engine-retry>Retry engine move</button>
         </div>
-        <div class="text-secondary small">You play <strong>{{.Color}}</strong> · {{.Turn}} to move</div>
+        <div class="text-secondary small">You play <strong>{{.Color}}</strong> · {{.Turn}} to move · Engine {{.EngineTimeMs}} ms / depth {{.MaxDepth}}</div>
       </div>
     </div>
 
@@ -80,7 +97,7 @@
 
       <div class="d-grid gap-2">
         <button type="button" class="btn btn-outline-light"
-                hx-post="/play/new" hx-vals='{"color":"{{.Color}}"}'
+                hx-post="/play/new" hx-vals='{"color":"{{.Color}}","engineTimeMs":{{.EngineTimeMs}},"maxDepth":{{.MaxDepth}}}'
                 hx-target="#play-area" hx-swap="outerHTML">New game</button>
         <button type="button" class="btn btn-outline-danger" data-clear-storage>Clear local storage</button>
       </div>

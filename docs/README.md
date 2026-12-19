@@ -153,3 +153,9 @@ The browser play UI applies the player's move immediately through
 `/play/player-move`, shows the engine thinking state, then requests
 `/play/engine-move` and slides the moved piece into place. The combined
 `/play/move` and `/api/v1/play/move` endpoints remain available.
+
+Each play game can set `engineTimeMs` (engine search budget per move,
+`50`–`10000` ms, default `700`) and `maxDepth` (`1`–`30`, default `8`) when the
+game starts. The settings are returned in play responses as `data-engine-time-ms`
+and `data-max-depth`, persisted in `localStorage` with the game, and sent on
+subsequent requests. Requests that omit them use the defaults.

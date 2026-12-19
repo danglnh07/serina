@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,11 @@ import (
 const (
 	playEngineTime = 700 * time.Millisecond
 	playMaxDepth   = 8
+
+	minPlayEngineTimeMs = 50
+	maxPlayEngineTimeMs = 10_000
+	minPlayMaxDepth     = 1
+	maxPlayMaxDepth     = engine.MaximumDepthSupported
 )
 
 // MovePair is one row of the move history table.
@@ -27,24 +33,26 @@ type MovePair struct {
 }
 
 type playState struct {
-	Color       string        `json:"color"`
-	ColorPrefix string        `json:"-"`
-	Moves       []string      `json:"moves"`
-	MovesAttr   string        `json:"-"`
-	Legal       map[int][]int `json:"legal"`
-	LegalJSON   template.JS   `json:"-"`
-	Board       BoardView     `json:"-"`
-	Turn        string        `json:"turn"`
-	PlayerTurn  bool          `json:"playerTurn"`
-	Thinking    bool          `json:"thinking"`
-	Status      string        `json:"status"`
-	Winner      string        `json:"winner,omitempty"`
-	StatusText  string        `json:"statusText"`
-	GameOver    bool          `json:"gameOver"`
-	LastFrom    int           `json:"lastFrom"`
-	LastTo      int           `json:"lastTo"`
-	History     []MovePair    `json:"history"`
-	Error       string        `json:"error,omitempty"`
+	Color        string        `json:"color"`
+	EngineTimeMs int           `json:"engineTimeMs"`
+	MaxDepth     int           `json:"maxDepth"`
+	ColorPrefix  string        `json:"-"`
+	Moves        []string      `json:"moves"`
+	MovesAttr    string        `json:"-"`
+	Legal        map[int][]int `json:"legal"`
+	LegalJSON    template.JS   `json:"-"`
+	Board        BoardView     `json:"-"`
+	Turn         string        `json:"turn"`
+	PlayerTurn   bool          `json:"playerTurn"`
+	Thinking     bool          `json:"thinking"`
+	Status       string        `json:"status"`
+	Winner       string        `json:"winner,omitempty"`
+	StatusText   string        `json:"statusText"`
+	GameOver     bool          `json:"gameOver"`
+	LastFrom     int           `json:"lastFrom"`
+	LastTo       int           `json:"lastTo"`
+	History      []MovePair    `json:"history"`
+	Error        string        `json:"error,omitempty"`
 }
 
 type playPosition struct {
@@ -53,24 +61,41 @@ type playPosition struct {
 	moveStrings []string
 }
 
+type playConfig struct {
+	EngineTimeMs int `json:"engineTimeMs"`
+	MaxDepth     int `json:"maxDepth"`
+}
+
 type playSetupView struct {
-	Board BoardView
-	Error string
+	Board           BoardView
+	Error           string
+	EngineTimeMs    int
+	MaxDepth        int
+	MinEngineTimeMs int
+	MaxEngineTimeMs int
+	MinDepth        int
+	MaxDepthLimit   int
 }
 
 type playNewRequest struct {
-	Color string `json:"color"`
+	Color        string `json:"color"`
+	EngineTimeMs *int   `json:"engineTimeMs"`
+	MaxDepth     *int   `json:"maxDepth"`
 }
 
 type playStateRequest struct {
-	Color string   `json:"color"`
-	Moves []string `json:"moves"`
+	Color        string   `json:"color"`
+	Moves        []string `json:"moves"`
+	EngineTimeMs *int     `json:"engineTimeMs"`
+	MaxDepth     *int     `json:"maxDepth"`
 }
 
 type playMoveRequest struct {
-	Color string   `json:"color"`
-	Moves []string `json:"moves"`
-	Move  string   `json:"move"`
+	Color        string   `json:"color"`
+	Moves        []string `json:"moves"`
+	Move         string   `json:"move"`
+	EngineTimeMs *int     `json:"engineTimeMs"`
+	MaxDepth     *int     `json:"maxDepth"`
 }
 
 // PlayPage renders the play mode page.
@@ -82,7 +107,9 @@ func (server *Server) PlayPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	board := buildBoard(position.Chess, false, 0, -1, -1)
-	server.renderPage(w, "play_page", "Play · Serina", "play", playSetupView{Board: board})
+	view := playSetupDefaults()
+	view.Board = board
+	server.renderPage(w, "play_page", "Play · Serina", "play", view)
 }
 
 // PlayNewHTML starts a new game and returns the play area fragment. The board
@@ -95,8 +122,13 @@ func (server *Server) PlayNewHTML(w http.ResponseWriter, r *http.Request) {
 		server.render(w, "play_setup", server.playSetupError(err.Error()))
 		return
 	}
+	cfg, err := server.parsePlayConfigForm(r)
+	if err != nil {
+		server.render(w, "play_setup", server.playSetupError(err.Error()))
+		return
+	}
 
-	state, err := server.newGame(color)
+	state, err := server.newGame(color, cfg)
 	if err != nil {
 		server.render(w, "play_setup", server.playSetupError(err.Error()))
 		return
@@ -114,8 +146,13 @@ func (server *Server) PlayMoveHTML(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.parsePlayConfigForm(r)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.applyPlayerMove(color, parseMovesForm(r.FormValue("moves")), r.FormValue("move"))
+	state, err := server.applyPlayerMove(color, parseMovesForm(r.FormValue("moves")), r.FormValue("move"), cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -132,8 +169,13 @@ func (server *Server) PlayPlayerMoveHTML(w http.ResponseWriter, r *http.Request)
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.parsePlayConfigForm(r)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.applyPlayerStep(color, parseMovesForm(r.FormValue("moves")), r.FormValue("move"))
+	state, err := server.applyPlayerStep(color, parseMovesForm(r.FormValue("moves")), r.FormValue("move"), cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -149,8 +191,13 @@ func (server *Server) PlayEngineMoveHTML(w http.ResponseWriter, r *http.Request)
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.parsePlayConfigForm(r)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.applyEngineStep(color, parseMovesForm(r.FormValue("moves")))
+	state, err := server.applyEngineStep(color, parseMovesForm(r.FormValue("moves")), cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -166,8 +213,13 @@ func (server *Server) PlayStateHTML(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.parsePlayConfigForm(r)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.restoreGame(color, parseMovesForm(r.FormValue("moves")))
+	state, err := server.restoreGame(color, parseMovesForm(r.FormValue("moves")), cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -188,8 +240,13 @@ func (server *Server) PlayNewAPI(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.normalizePlayConfig(req.EngineTimeMs, req.MaxDepth)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.newGameWithEngine(color)
+	state, err := server.newGameWithEngine(color, cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -209,8 +266,13 @@ func (server *Server) PlayMoveAPI(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.normalizePlayConfig(req.EngineTimeMs, req.MaxDepth)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.applyPlayerMove(color, req.Moves, req.Move)
+	state, err := server.applyPlayerMove(color, req.Moves, req.Move, cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -230,8 +292,13 @@ func (server *Server) PlayPlayerMoveAPI(w http.ResponseWriter, r *http.Request) 
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.normalizePlayConfig(req.EngineTimeMs, req.MaxDepth)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.applyPlayerStep(color, req.Moves, req.Move)
+	state, err := server.applyPlayerStep(color, req.Moves, req.Move, cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -251,8 +318,13 @@ func (server *Server) PlayEngineMoveAPI(w http.ResponseWriter, r *http.Request) 
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.normalizePlayConfig(req.EngineTimeMs, req.MaxDepth)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.applyEngineStep(color, req.Moves)
+	state, err := server.applyEngineStep(color, req.Moves, cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -272,8 +344,13 @@ func (server *Server) PlayStateAPI(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	cfg, err := server.normalizePlayConfig(req.EngineTimeMs, req.MaxDepth)
+	if err != nil {
+		server.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	state, err := server.restoreGame(color, req.Moves)
+	state, err := server.restoreGame(color, req.Moves, cfg)
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -281,8 +358,20 @@ func (server *Server) PlayStateAPI(w http.ResponseWriter, r *http.Request) {
 	server.WriteJSON(w, http.StatusOK, state)
 }
 
+func playSetupDefaults() playSetupView {
+	return playSetupView{
+		EngineTimeMs:    int(playEngineTime / time.Millisecond),
+		MaxDepth:        playMaxDepth,
+		MinEngineTimeMs: minPlayEngineTimeMs,
+		MaxEngineTimeMs: maxPlayEngineTimeMs,
+		MinDepth:        minPlayMaxDepth,
+		MaxDepthLimit:   maxPlayMaxDepth,
+	}
+}
+
 func (server *Server) playSetupError(message string) playSetupView {
-	view := playSetupView{Error: message}
+	view := playSetupDefaults()
+	view.Error = message
 	position, err := server.newPosition(startFEN)
 	if err != nil {
 		server.logger.Error("failed to initialize play position", "error", err)
@@ -290,6 +379,58 @@ func (server *Server) playSetupError(message string) playSetupView {
 	}
 	view.Board = buildBoard(position.Chess, false, 0, -1, -1)
 	return view
+}
+
+func (server *Server) defaultPlayConfig() playConfig {
+	budget := server.engineTime
+	if budget <= 0 {
+		budget = playEngineTime
+	}
+	return playConfig{
+		EngineTimeMs: int(budget / time.Millisecond),
+		MaxDepth:     playMaxDepth,
+	}
+}
+
+func (server *Server) normalizePlayConfig(engineTimeMs, maxDepth *int) (playConfig, error) {
+	cfg := server.defaultPlayConfig()
+	if engineTimeMs != nil {
+		if *engineTimeMs < minPlayEngineTimeMs || *engineTimeMs > maxPlayEngineTimeMs {
+			return playConfig{}, fmt.Errorf("engine time must be between %d and %d ms", minPlayEngineTimeMs, maxPlayEngineTimeMs)
+		}
+		cfg.EngineTimeMs = *engineTimeMs
+	}
+	if maxDepth != nil {
+		if *maxDepth < minPlayMaxDepth || *maxDepth > maxPlayMaxDepth {
+			return playConfig{}, fmt.Errorf("max depth must be between %d and %d", minPlayMaxDepth, maxPlayMaxDepth)
+		}
+		cfg.MaxDepth = *maxDepth
+	}
+	return cfg, nil
+}
+
+func (server *Server) parsePlayConfigForm(r *http.Request) (playConfig, error) {
+	engineTimeMs, err := parseOptionalFormInt(r.FormValue("engineTimeMs"), "engine time")
+	if err != nil {
+		return playConfig{}, err
+	}
+	maxDepth, err := parseOptionalFormInt(r.FormValue("maxDepth"), "max depth")
+	if err != nil {
+		return playConfig{}, err
+	}
+	return server.normalizePlayConfig(engineTimeMs, maxDepth)
+}
+
+func parseOptionalFormInt(raw, label string) (*int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be an integer", label)
+	}
+	return &value, nil
 }
 
 func normalizeColor(color string) (string, error) {
@@ -316,35 +457,35 @@ func parseMovesForm(raw string) []string {
 	return moves
 }
 
-func (server *Server) newGame(color string) (playState, error) {
+func (server *Server) newGame(color string, cfg playConfig) (playState, error) {
 	pos, err := server.rebuildPosition(nil)
 	if err != nil {
 		return playState{}, err
 	}
-	return server.buildPlayState(color, pos), nil
+	return server.buildPlayState(color, pos, cfg), nil
 }
 
 // newGameWithEngine starts a new game and lets the engine make the first move
 // when the player chooses Black. It is used by the combined JSON API; the
 // browser endpoint returns the initial board first and requests the engine move
 // separately.
-func (server *Server) newGameWithEngine(color string) (playState, error) {
+func (server *Server) newGameWithEngine(color string, cfg playConfig) (playState, error) {
 	pos, err := server.rebuildPosition(nil)
 	if err != nil {
 		return playState{}, err
 	}
 	if sideName(pos.Chess.SideToMove) != color && !server.positionGameOver(pos) {
-		server.applyEngineMove(pos)
+		server.applyEngineMove(pos, cfg)
 	}
-	return server.buildPlayState(color, pos), nil
+	return server.buildPlayState(color, pos, cfg), nil
 }
 
-func (server *Server) restoreGame(color string, moves []string) (playState, error) {
+func (server *Server) restoreGame(color string, moves []string, cfg playConfig) (playState, error) {
 	pos, err := server.rebuildPosition(moves)
 	if err != nil {
 		return playState{}, err
 	}
-	return server.buildPlayState(color, pos), nil
+	return server.buildPlayState(color, pos, cfg), nil
 }
 
 func (server *Server) applyPlayerToPosition(pos *playPosition, color, moveStr string) error {
@@ -369,7 +510,7 @@ func (server *Server) applyPlayerToPosition(pos *playPosition, color, moveStr st
 
 // applyPlayerStep applies only the player's move. The response is returned
 // immediately with the turn handed to the engine.
-func (server *Server) applyPlayerStep(color string, moves []string, moveStr string) (playState, error) {
+func (server *Server) applyPlayerStep(color string, moves []string, moveStr string, cfg playConfig) (playState, error) {
 	pos, err := server.rebuildPosition(moves)
 	if err != nil {
 		return playState{}, err
@@ -377,13 +518,13 @@ func (server *Server) applyPlayerStep(color string, moves []string, moveStr stri
 	if err := server.applyPlayerToPosition(pos, color, moveStr); err != nil {
 		return playState{}, err
 	}
-	return server.buildPlayState(color, pos), nil
+	return server.buildPlayState(color, pos, cfg), nil
 }
 
 // applyEngineStep searches and applies the engine move for the current
 // position. It rejects requests when the game is over or it is not the
 // engine's turn.
-func (server *Server) applyEngineStep(color string, moves []string) (playState, error) {
+func (server *Server) applyEngineStep(color string, moves []string, cfg playConfig) (playState, error) {
 	pos, err := server.rebuildPosition(moves)
 	if err != nil {
 		return playState{}, err
@@ -394,11 +535,11 @@ func (server *Server) applyEngineStep(color string, moves []string) (playState, 
 	if sideName(pos.Chess.SideToMove) == color {
 		return playState{}, fmt.Errorf("it is not the engine's turn")
 	}
-	server.applyEngineMove(pos)
-	return server.buildPlayState(color, pos), nil
+	server.applyEngineMove(pos, cfg)
+	return server.buildPlayState(color, pos, cfg), nil
 }
 
-func (server *Server) applyPlayerMove(color string, moves []string, moveStr string) (playState, error) {
+func (server *Server) applyPlayerMove(color string, moves []string, moveStr string, cfg playConfig) (playState, error) {
 	pos, err := server.rebuildPosition(moves)
 	if err != nil {
 		return playState{}, err
@@ -407,9 +548,9 @@ func (server *Server) applyPlayerMove(color string, moves []string, moveStr stri
 		return playState{}, err
 	}
 	if !server.positionGameOver(pos) {
-		server.applyEngineMove(pos)
+		server.applyEngineMove(pos, cfg)
 	}
-	return server.buildPlayState(color, pos), nil
+	return server.buildPlayState(color, pos, cfg), nil
 }
 
 func (server *Server) rebuildPosition(moves []string) (*playPosition, error) {
@@ -438,13 +579,13 @@ func (server *Server) rebuildPosition(moves []string) (*playPosition, error) {
 	return pos, nil
 }
 
-func (server *Server) applyEngineMove(pos *playPosition) {
+func (server *Server) applyEngineMove(pos *playPosition, cfg playConfig) {
 	moves := pos.Chess.MoveGeneration()
 	if len(moves) == 0 {
 		return
 	}
 
-	move := server.searchMove(pos)
+	move := server.searchMove(pos, cfg)
 	if move == (engine.Move{}) {
 		return
 	}
@@ -455,18 +596,26 @@ func (server *Server) applyEngineMove(pos *playPosition) {
 	pos.moveStrings = append(pos.moveStrings, moveUCI(move))
 }
 
-func (server *Server) searchMove(pos *playPosition) engine.Move {
+func (server *Server) searchMove(pos *playPosition, cfg playConfig) engine.Move {
 	server.searchMu.Lock()
 	defer server.searchMu.Unlock()
 
-	budget := server.engineTime
-	if budget <= 0 {
-		budget = playEngineTime
+	defaults := server.defaultPlayConfig()
+	if cfg.EngineTimeMs <= 0 {
+		cfg.EngineTimeMs = defaults.EngineTimeMs
 	}
+	if cfg.MaxDepth <= 0 {
+		cfg.MaxDepth = defaults.MaxDepth
+	}
+	if cfg.MaxDepth > maxPlayMaxDepth {
+		cfg.MaxDepth = maxPlayMaxDepth
+	}
+
+	budget := time.Duration(cfg.EngineTimeMs) * time.Millisecond
 	deadline := time.Now().Add(budget)
 	var best engine.Move
 
-	for depth := 1; depth <= playMaxDepth; depth++ {
+	for depth := 1; depth <= cfg.MaxDepth; depth++ {
 		if time.Now().After(deadline) {
 			break
 		}
@@ -504,7 +653,7 @@ func (server *Server) positionGameOver(pos *playPosition) bool {
 	return pos.Chess.ThreeFoldRepetition(history, pos.Keys)
 }
 
-func (server *Server) buildPlayState(color string, pos *playPosition) playState {
+func (server *Server) buildPlayState(color string, pos *playPosition, cfg playConfig) playState {
 	turn := sideName(pos.Chess.SideToMove)
 	status, winner, statusText, gameOver := server.playStatus(color, pos)
 	playerTurn := !gameOver && turn == color
@@ -531,23 +680,25 @@ func (server *Server) buildPlayState(color string, pos *playPosition) playState 
 	}
 
 	return playState{
-		Color:       color,
-		ColorPrefix: prefix,
-		Moves:       moves,
-		MovesAttr:   strings.Join(moves, ","),
-		Legal:       legal,
-		LegalJSON:   template.JS(legalJSON),
-		Board:       buildBoard(pos.Chess, color == "black", 0, lastFrom, lastTo),
-		Turn:        turn,
-		PlayerTurn:  playerTurn,
-		Thinking:    thinking,
-		Status:      status,
-		Winner:      winner,
-		StatusText:  statusText,
-		GameOver:    gameOver,
-		LastFrom:    lastFrom,
-		LastTo:      lastTo,
-		History:     buildHistory(pos.moves),
+		Color:        color,
+		EngineTimeMs: cfg.EngineTimeMs,
+		MaxDepth:     cfg.MaxDepth,
+		ColorPrefix:  prefix,
+		Moves:        moves,
+		MovesAttr:    strings.Join(moves, ","),
+		Legal:        legal,
+		LegalJSON:    template.JS(legalJSON),
+		Board:        buildBoard(pos.Chess, color == "black", 0, lastFrom, lastTo),
+		Turn:         turn,
+		PlayerTurn:   playerTurn,
+		Thinking:     thinking,
+		Status:       status,
+		Winner:       winner,
+		StatusText:   statusText,
+		GameOver:     gameOver,
+		LastFrom:     lastFrom,
+		LastTo:       lastTo,
+		History:      buildHistory(pos.moves),
 	}
 }
 

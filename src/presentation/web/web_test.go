@@ -232,6 +232,155 @@ func TestPlayAPI(t *testing.T) {
 	}
 }
 
+func TestPlayConfigAPI(t *testing.T) {
+	server := newTestServer()
+
+	// Defaults preserve the existing API behavior.
+	rec := postJSON(t, server, "/api/v1/play/new", `{"color":"white"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("default new game status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	state := decodePlayState(t, rec)
+	if state.EngineTimeMs != 25 || state.MaxDepth != playMaxDepth {
+		t.Fatalf("default config = %d ms / depth %d", state.EngineTimeMs, state.MaxDepth)
+	}
+
+	// Explicit per-game settings are returned and carried by each step.
+	rec = postJSON(t, server, "/api/v1/play/new", `{"color":"white","engineTimeMs":60,"maxDepth":2}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured new game status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	state = decodePlayState(t, rec)
+	if state.EngineTimeMs != 60 || state.MaxDepth != 2 {
+		t.Fatalf("configured state = %d ms / depth %d", state.EngineTimeMs, state.MaxDepth)
+	}
+
+	rec = postJSON(t, server, "/api/v1/play/player-move", `{"color":"white","moves":[],"move":"e2e4","engineTimeMs":60,"maxDepth":2}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured player step status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	state = decodePlayState(t, rec)
+	if state.EngineTimeMs != 60 || state.MaxDepth != 2 {
+		t.Fatalf("player step config = %d ms / depth %d", state.EngineTimeMs, state.MaxDepth)
+	}
+
+	rec = postJSON(t, server, "/api/v1/play/engine-move", `{"color":"white","moves":["e2e4"],"engineTimeMs":60,"maxDepth":2}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured engine step status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	state = decodePlayState(t, rec)
+	if state.EngineTimeMs != 60 || state.MaxDepth != 2 || len(state.Moves) != 2 {
+		t.Fatalf("engine step config = %d ms / depth %d, moves = %v", state.EngineTimeMs, state.MaxDepth, state.Moves)
+	}
+
+	rec = postJSON(t, server, "/api/v1/play/state", `{"color":"white","moves":["e2e4","e7e6"],"engineTimeMs":900,"maxDepth":3}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured restore status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	state = decodePlayState(t, rec)
+	if state.EngineTimeMs != 900 || state.MaxDepth != 3 {
+		t.Fatalf("restored config = %d ms / depth %d", state.EngineTimeMs, state.MaxDepth)
+	}
+
+	rec = postJSON(t, server, "/api/v1/play/new", `{"color":"black","engineTimeMs":60,"maxDepth":1}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured black game status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	state = decodePlayState(t, rec)
+	if state.EngineTimeMs != 60 || state.MaxDepth != 1 || len(state.Moves) != 1 {
+		t.Fatalf("configured black state = %d ms / depth %d, moves = %v", state.EngineTimeMs, state.MaxDepth, state.Moves)
+	}
+}
+
+func TestPlayConfigValidation(t *testing.T) {
+	server := newTestServer()
+	for _, body := range []string{
+		`{"color":"white","engineTimeMs":49}`,
+		`{"color":"white","engineTimeMs":10001}`,
+		`{"color":"white","maxDepth":0}`,
+		`{"color":"white","maxDepth":31}`,
+	} {
+		rec := postJSON(t, server, "/api/v1/play/new", body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("body %s: status = %d, want 400", body, rec.Code)
+		}
+	}
+
+	rec := postForm(t, server, "/play/new", "color=white&engineTimeMs=49&maxDepth=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("invalid setup status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "engine time must be between 50 and 10000 ms") {
+		t.Fatalf("invalid setup body did not show the range error")
+	}
+
+	rec = postForm(t, server, "/play/player-move", "color=white&moves=&move=e2e4&maxDepth=99")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid move config status = %d, want 400", rec.Code)
+	}
+}
+
+func TestPlayConfigHTML(t *testing.T) {
+	server := newTestServer()
+
+	req := httptest.NewRequest(http.MethodGet, "/play", nil)
+	rec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("play page status = %d", rec.Code)
+	}
+	page := rec.Body.String()
+	for _, want := range []string{`name="engineTimeMs"`, `name="maxDepth"`, `value="700"`, `value="8"`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("play setup missing %s", want)
+		}
+	}
+
+	rec = postForm(t, server, "/play/new", "color=white&engineTimeMs=120&maxDepth=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured new status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`data-engine-time-ms="120"`, `data-max-depth="2"`, `Engine 120 ms / depth 2`, `"engineTimeMs":120`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("configured new fragment missing %s", want)
+		}
+	}
+
+	rec = postForm(t, server, "/play/player-move", "color=white&moves=&move=e2e4&engineTimeMs=120&maxDepth=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured player move status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	body = rec.Body.String()
+	for _, want := range []string{`data-engine-time-ms="120"`, `data-max-depth="2"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("player move fragment missing %s", want)
+		}
+	}
+
+	rec = postForm(t, server, "/play/engine-move", "color=white&moves=e2e4&engineTimeMs=120&maxDepth=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured engine move status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	body = rec.Body.String()
+	for _, want := range []string{`data-engine-time-ms="120"`, `data-max-depth="2"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("engine move fragment missing %s", want)
+		}
+	}
+
+	rec = postForm(t, server, "/play/state", "color=white&moves=e2e4,e7e6&engineTimeMs=250&maxDepth=4")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configured restore status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	body = rec.Body.String()
+	for _, want := range []string{`data-engine-time-ms="250"`, `data-max-depth="4"`, `Engine 250 ms / depth 4`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("restore fragment missing %s", want)
+		}
+	}
+}
+
 func TestPlaySplitStepAPI(t *testing.T) {
 	server := newTestServer()
 
