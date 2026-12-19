@@ -4,8 +4,10 @@
 name: ci-test
 
 on:
-    push: ["main", "dev", "ft/ci"]
-    pull_request: ["main", "dev", "ft/ci"]
+    push: 
+      branches: ["main", "dev", "ft/ci"]
+    pull_request:
+      branches: ["main", "dev", "ft/ci"]
 
 jobs:
     test:
