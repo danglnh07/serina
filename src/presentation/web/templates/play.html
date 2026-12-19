@@ -1,0 +1,111 @@
+{{define "play_page"}}
+{{template "play_setup" .}}
+{{end}}
+
+{{define "play_setup"}}
+<div id="play-area" data-color="" data-moves="">
+  <div class="row g-4 align-items-center">
+    <div class="col-lg-6">
+      <h1 class="h3 mb-2">Play against Serina</h1>
+      <p class="text-secondary">Choose your side and engine settings, then play from the standard starting position. The engine replies automatically; your game is kept in local storage so it survives tab switches and reloads.</p>
+      {{if .Error}}<div class="alert alert-danger">{{.Error}}</div>{{end}}
+      <div id="play-config" class="row g-3 mt-2">
+        <div class="col-sm-6">
+          <label for="play-engine-time" class="form-label small text-secondary">Engine time per move (ms)</label>
+          <input type="number" id="play-engine-time" name="engineTimeMs" class="form-control"
+                 min="{{.MinEngineTimeMs}}" max="{{.MaxEngineTimeMs}}" step="50"
+                 value="{{.EngineTimeMs}}" required>
+        </div>
+        <div class="col-sm-6">
+          <label for="play-max-depth" class="form-label small text-secondary">Max search depth</label>
+          <input type="number" id="play-max-depth" name="maxDepth" class="form-control"
+                 min="{{.MinDepth}}" max="{{.MaxDepthLimit}}" step="1"
+                 value="{{.MaxDepth}}" required>
+        </div>
+      </div>
+      <div class="d-grid gap-2 d-sm-flex mt-3">
+        <button type="button" class="btn btn-light btn-lg px-4"
+                hx-post="/play/new" hx-vals='{"color":"white"}'
+                hx-include="#play-config input"
+                hx-target="#play-area" hx-swap="outerHTML">Play as White</button>
+        <button type="button" class="btn btn-dark btn-lg px-4 border"
+                hx-post="/play/new" hx-vals='{"color":"black"}'
+                hx-include="#play-config input"
+                hx-target="#play-area" hx-swap="outerHTML">Play as Black</button>
+      </div>
+      <button type="button" class="btn btn-outline-danger btn-sm mt-3" data-clear-storage>Clear local storage</button>
+      <p class="text-secondary small mt-3 mb-0">Moves cannot be undone. Drag pieces or click a piece to highlight legal destinations.</p>
+    </div>
+    <div class="col-lg-6">
+      {{template "board" .Board}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "play_area"}}
+<div id="play-area" data-color="{{.Color}}" data-moves="{{.MovesAttr}}" data-turn="{{.Turn}}"
+     data-status="{{.Status}}" data-status-text="{{.StatusText}}" data-gameover="{{.GameOver}}"
+     data-thinking="{{.Thinking}}" data-last-from="{{.LastFrom}}" data-last-to="{{.LastTo}}"
+     data-engine-time-ms="{{.EngineTimeMs}}" data-max-depth="{{.MaxDepth}}">
+  <script type="application/json" class="play-legal">{{.LegalJSON}}</script>
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="board-shell">{{template "board" .Board}}</div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span id="play-status-badge" class="badge {{if .GameOver}}text-bg-secondary{{else if .PlayerTurn}}text-bg-success{{else}}text-bg-info{{end}}">
+            {{if .GameOver}}Game over{{else if .PlayerTurn}}Your move{{else}}<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Engine thinking…{{end}}
+          </span>
+          <span id="play-status-text">{{.StatusText}}</span>
+          <button type="button" id="engine-retry" class="btn btn-sm btn-warning d-none" data-engine-retry>Retry engine move</button>
+        </div>
+        <div class="text-secondary small">You play <strong>{{.Color}}</strong> · {{.Turn}} to move · Engine {{.EngineTimeMs}} ms / depth {{.MaxDepth}}</div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <button class="btn btn-link btn-sm text-decoration-none p-0 text-reset" type="button"
+                  data-bs-toggle="collapse" data-bs-target="#play-history" aria-expanded="true" aria-controls="play-history">
+            <span class="fw-semibold">Move history</span>
+          </button>
+          <span class="badge text-bg-secondary">{{len .History}} {{if eq (len .History) 1}}move{{else}}moves{{end}}</span>
+        </div>
+        <div class="collapse show" id="play-history">
+          <div class="table-responsive play-history">
+            <table class="table table-sm table-striped mb-0 align-middle">
+              <thead>
+                <tr><th style="width:3rem">#</th><th>White</th><th>Black</th></tr>
+              </thead>
+              <tbody>
+                {{range .History}}
+                <tr>
+                  <td class="text-secondary">{{.Number}}.</td>
+                  <td class="font-monospace">{{.White}}</td>
+                  <td class="font-monospace">{{.Black}}</td>
+                </tr>
+                {{else}}
+                <tr><td colspan="3" class="text-secondary">No moves yet.</td></tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-grid gap-2">
+        <button type="button" class="btn btn-outline-light"
+                hx-post="/play/new" hx-vals='{"color":"{{.Color}}","engineTimeMs":{{.EngineTimeMs}},"maxDepth":{{.MaxDepth}}}'
+                hx-target="#play-area" hx-swap="outerHTML">New game</button>
+        <button type="button" class="btn btn-outline-danger" data-clear-storage>Clear local storage</button>
+      </div>
+      <p class="text-secondary small mt-3 mb-0">Drag a piece or click it to see legal moves. Undo is not available.</p>
+    </div>
+  </div>
+
+  {{template "promotion_modal" .}}
+  {{template "gameover_modal" .}}
+</div>
+{{end}}

@@ -1,0 +1,44 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/assets/css/serina.css">
+  <script src="/assets/vendor/htmx.min.js" defer></script>
+  <script src="/assets/vendor/bootstrap.bundle.min.js" defer></script>
+  <script src="/assets/js/serina.js" defer></script>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom sticky-top">
+  <div class="container-xxl">
+    <a class="navbar-brand fw-semibold" href="/perft">
+      <span class="brand-mark">S</span> Serina
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#main-nav" aria-controls="main-nav" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="main-nav">
+      <ul class="navbar-nav ms-auto gap-lg-1">
+        <li class="nav-item">
+          <a class="nav-link {{if eq .Active "perft"}}active{{end}}" {{if eq .Active "perft"}}aria-current="page"{{end}} href="/perft">Perft</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {{if eq .Active "play"}}active{{end}}" {{if eq .Active "play"}}aria-current="page"{{end}} href="/play">Play</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {{if eq .Active "development"}}active{{end}}" {{if eq .Active "development"}}aria-current="page"{{end}} href="/development">Development</a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>
+<main class="container-xxl py-4">
+{{.Content}}
+</main>
+<div id="toast-container" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+</body>
+</html>
+{{end}}

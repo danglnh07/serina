@@ -1,0 +1,150 @@
+{{define "board"}}
+<div class="chessboard-wrap">
+  <div class="chessboard" data-board>
+    {{range .Squares}}
+    <div class="square {{if .Light}}light{{else}}dark{{end}}{{if .Highlight}} highlighted{{end}}{{if .LastMove}} last-move{{end}}"
+         data-index="{{.Index}}" data-square="{{.Name}}" data-piece="{{.Piece}}" data-color="{{.Color}}">
+      {{if .Piece}}<img src="/assets/{{.PieceClass}}.png" alt="{{.Piece}}" class="piece" draggable="true" data-piece="{{.Piece}}" data-color="{{.Color}}">{{end}}
+      {{if .FileLabel}}<span class="coord coord-file">{{.FileLabel}}</span>{{end}}
+      {{if .RankLabel}}<span class="coord coord-rank">{{.RankLabel}}</span>{{end}}
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "perft_board"}}
+{{if .Error}}
+<div class="alert alert-danger mb-0">{{.Error}}</div>
+{{else}}
+{{template "board" .Board}}
+{{end}}
+{{end}}
+
+{{define "perft_result"}}
+{{if .Error}}
+<div class="alert alert-danger mb-0">{{.Error}}</div>
+{{else}}
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">Perft result</span>
+    <span class="badge text-bg-primary">depth {{.Depth}}</span>
+  </div>
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-end mb-3">
+      <div>
+        <div class="text-secondary small">Total nodes</div>
+        <div class="fs-2 fw-semibold font-monospace">{{.Total}}</div>
+      </div>
+      <div class="text-secondary small">{{.Elapsed}}</div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-striped align-middle mb-0">
+        <thead>
+          <tr><th>Move</th><th class="text-end">Nodes</th></tr>
+        </thead>
+        <tbody>
+          {{range .Rows}}
+          <tr><td class="font-monospace">{{.Move}}</td><td class="text-end font-monospace">{{.Nodes}}</td></tr>
+          {{else}}
+          <tr><td colspan="2" class="text-secondary">No legal moves.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "dev_panel"}}
+<form id="dev-form" class="row g-4" hx-post="/development/board" hx-target="#dev-panel" hx-swap="innerHTML">
+  <input type="hidden" name="operation" id="dev-operation" value="set">
+  <input type="hidden" name="direction" id="dev-direction" value="0">
+  <input type="hidden" name="amount" id="dev-amount" value="1">
+  <input type="hidden" name="index" id="dev-index" value="0">
+
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-body vstack gap-3">
+        <div>
+          <label class="form-label" for="dev-value">Unsigned 64-bit integer</label>
+          <div class="input-group">
+            <span class="input-group-text font-monospace">uint64</span>
+            <input id="dev-value" name="value" class="form-control font-monospace" value="{{.Value}}" autocomplete="off" spellcheck="false" required>
+            <button class="btn btn-primary" type="submit">Render</button>
+          </div>
+          <div class="form-text">Decimal, hexadecimal (0x...) or binary (0b...). Click any square to toggle its bit.</div>
+        </div>
+
+        {{if .Error}}<div class="alert alert-danger mb-0 py-2">{{.Error}}</div>{{end}}
+
+        <div class="d-flex justify-content-between text-secondary small">
+          <span class="font-monospace">{{.Hex}}</span>
+          <span>{{.SetCount}} bits set</span>
+        </div>
+
+        <div>
+          <div class="small text-secondary mb-2">Shift operations</div>
+          <div class="d-flex flex-wrap gap-2">
+            {{range .Buttons}}
+            <button type="button" class="btn btn-sm btn-outline-light" data-dev-shift data-direction="{{.Direction}}" data-amount="{{.Amount}}">{{.Label}}</button>
+            {{end}}
+            <button type="button" class="btn btn-sm btn-outline-warning" data-dev-flip>Flip horizontal</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    {{template "board" .Board}}
+  </div>
+</form>
+{{end}}
+
+{{define "promotion_modal"}}
+<div class="modal fade" id="promotion-modal" tabindex="-1" aria-labelledby="promotion-modal-label" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="promotion-modal-label">Promote to</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body d-flex justify-content-around gap-2">
+        <button type="button" class="btn btn-outline-light promotion-choice" data-promotion="q" aria-label="Queen">
+          <img src="/assets/{{.ColorPrefix}}-queen.png" alt="Queen">
+        </button>
+        <button type="button" class="btn btn-outline-light promotion-choice" data-promotion="r" aria-label="Rook">
+          <img src="/assets/{{.ColorPrefix}}-rook.png" alt="Rook">
+        </button>
+        <button type="button" class="btn btn-outline-light promotion-choice" data-promotion="b" aria-label="Bishop">
+          <img src="/assets/{{.ColorPrefix}}-bishop.png" alt="Bishop">
+        </button>
+        <button type="button" class="btn btn-outline-light promotion-choice" data-promotion="n" aria-label="Knight">
+          <img src="/assets/{{.ColorPrefix}}-knight.png" alt="Knight">
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "gameover_modal"}}
+<div class="modal fade" id="gameover-modal" tabindex="-1" aria-labelledby="gameover-modal-label" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="gameover-modal-label">{{.StatusText}}</h5>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">The game is over. Start a rematch or stop here.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-gameover-stop data-bs-dismiss="modal">Stop</button>
+        <button type="button" class="btn btn-primary" data-gameover-rematch>Rematch</button>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}
