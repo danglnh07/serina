@@ -22,7 +22,7 @@ used in this project follow them
 6. Hyperbola Quintessence: used for calculate ray attack for sliding pieces (SPs)
    (rooks, bishops, queens). The formula is:
 
-   $rayline = (o AND mask - 2\*r) XOR (o' - 2\*r')'$
+   $rayline = (o \land mask - 2r) \lor (o' - 2r')'$
 
    o = occupation bitboard \
    r = 0x1 << square index \
