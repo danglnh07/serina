@@ -115,7 +115,7 @@ func (server *Server) Start() error {
 	}
 
 	server.logger.Info(fmt.Sprintf("Server start at %s:%s", "http://localhost", port))
-	return http.ListenAndServe(fmt.Sprintf(":%s", "8000"), server.mux)
+	return http.ListenAndServe(fmt.Sprintf(":%s", port), server.mux)
 }
 
 // Handler exposes the HTTP handler, which is useful for tests.
