@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -107,7 +108,13 @@ func (server *Server) Home(w http.ResponseWriter, r *http.Request) {
 
 // Start runs the HTTP server on a specific address
 func (server *Server) Start() error {
-	server.logger.Info(fmt.Sprintf("Server start at %s:%s", "http://localhost", "8000"))
+	// Use environment port if provided
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8000"
+	}
+
+	server.logger.Info(fmt.Sprintf("Server start at %s:%s", "http://localhost", port))
 	return http.ListenAndServe(fmt.Sprintf(":%s", "8000"), server.mux)
 }
 
